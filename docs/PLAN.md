@@ -145,12 +145,15 @@ Changed when the issues were created: the skill comes first, so the remaining po
 
 ### M3 — Finding things
 
-| #   | Issue                                                    | Area     |
-| --- | -------------------------------------------------------- | -------- |
-| 14  | Tag pages and tags on every post                         | build    |
-| 15  | Map of places (Leaflet + OpenStreetMap)                  | build    |
-| 16  | Search (Pagefind)                                        | build    |
-| 17  | Social preview (Open Graph), RSS feed, sitemap           | build    |
+| #   | Issue                                                    | Area     | GitHub |
+| --- | -------------------------------------------------------- | -------- | ------ |
+| 14  | Tag pages and tags on every post, a tag index            | build    | #27    |
+| 15  | Places with checked coordinates in the posts             | content  | #28    |
+| 16  | Map of places (Leaflet + OpenStreetMap)                  | build    | #29    |
+| 17  | Search (Pagefind)                                        | build    | #30    |
+| 18  | Social preview (Open Graph), RSS feed, sitemap           | build    | #31    |
+
+Changed when the issues were created: the map row was split, since no post has coordinates yet and checking them is content work of its own (#28); tag URLs use Latin names mapped in `src/berlin/site.py`, and a `tags/` page lists every tag (#27).
 
 ### Later, maybe
 
