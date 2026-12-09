@@ -2,15 +2,22 @@
 
 import datetime
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from html import escape
 from string import Template
 
 from berlin.content import Post
+from berlin.images import Photo
 from berlin.site import Site
 
 LATEST_POSTS = 5
+
+# The photo grid is the full screen width on a phone and two columns of a 40rem
+# column from 40rem up (static/style.css), so a photo is never shown wider than this.
+PHOTO_SIZES = "(min-width: 40rem) 20rem, 100vw"
+
+PhotosByPost = Mapping[tuple[str, str], Sequence[Photo]]
 
 HEBREW_MONTHS = (
     "ינואר",
@@ -146,8 +153,12 @@ def render_page(template: str, page: Page, site: Site) -> str:
     )
 
 
-def site_pages(site: Site, posts: Sequence[Post]) -> list[Page]:
-    """Every page of the site: home, one per trip, one per post."""
+def site_pages(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = None) -> list[Page]:
+    """Every page of the site: home, one per trip, one per post.
+
+    ``photos`` holds each post's resized photos, keyed by (trip, slug).
+    """
+    photos = photos or {}
     trips = group_trips(posts)
     pages = [Page("index.html", home_content(site, trips), depth=0)]
     for trip in trips:
@@ -162,7 +173,7 @@ def site_pages(site: Site, posts: Sequence[Post]) -> list[Page]:
             pages.append(
                 Page(
                     f"{post_url(post)}index.html",
-                    post_content(post, previous, following),
+                    post_content(post, previous, following, photos.get((post.trip, post.slug), ())),
                     depth=2,
                     title=post.title,
                 )
@@ -202,7 +213,12 @@ def trip_content(trip: Trip) -> str:
     )
 
 
-def post_content(post: Post, previous: Post | None, following: Post | None) -> str:
+def post_content(
+    post: Post,
+    previous: Post | None,
+    following: Post | None,
+    photos: Sequence[Photo] = (),
+) -> str:
     meta = (
         f'<time datetime="{post.date.isoformat()}">{hebrew_date(post.date)}</time>'
         f' · <a href="../">{escape(trip_title(post.trip))}</a>'
@@ -214,6 +230,8 @@ def post_content(post: Post, previous: Post | None, following: Post | None) -> s
         f'<p class="meta">{meta}</p>\n</header>',
         f'<div class="post-body">\n{body}\n</div>',
     ]
+    if photos:
+        parts.append(photo_list(photos))
     if post.tags:
         tags = "".join(f"<li><span>{escape(tag)}</span></li>" for tag in post.tags)
         parts.append(f'<ul class="tags">{tags}</ul>')
@@ -228,6 +246,26 @@ def post_content(post: Post, previous: Post | None, following: Post | None) -> s
         )
     parts.append("</article>")
     return "\n".join(parts)
+
+
+def photo_list(photos: Sequence[Photo]) -> str:
+    """The post's photos; each opens at its largest size when tapped.
+
+    The first loads at once, the rest only when scrolled near.
+    """
+    items = []
+    total = len(photos)
+    for number, photo in enumerate(photos, start=1):
+        small, large = photo.sizes[0], photo.largest
+        srcset = ", ".join(f"{escape(s.file)} {s.width}w" for s in photo.sizes)
+        lazy = ' loading="lazy"' if number > 1 else ""
+        items.append(
+            f'<li><a href="{escape(large.file)}">'
+            f'<img src="{escape(small.file)}" srcset="{srcset}" sizes="{PHOTO_SIZES}"'
+            f' width="{small.width}" height="{small.height}"{lazy} decoding="async"'
+            f' alt="תמונה {number} מתוך {total}"></a></li>'
+        )
+    return '<ul class="photos">\n' + "\n".join(items) + "\n</ul>"
 
 
 def _nav_link(post: Post, rel: str, label: str) -> str:

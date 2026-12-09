@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from PIL import Image
+
 from berlin.build import build
 from berlin.content import PostError
 
@@ -32,6 +34,9 @@ class BuildTest(unittest.TestCase):
         for folder, text in POSTS.items():
             (self.source / "posts" / folder).mkdir(parents=True)
             (self.source / "posts" / folder / "post.txt").write_text(text, encoding="utf-8")
+        Image.new("RGB", (2400, 1800), "green").save(
+            self.source / "posts" / "2023-05-14-tempelhof" / "01.jpg"
+        )
         self.output = base / "nested" / "_site"
 
     def tearDown(self) -> None:
@@ -89,6 +94,17 @@ class BuildTest(unittest.TestCase):
         self.assertIn("3 &lt; 5 &amp; זול", tempelhof)
         self.assertIn('<a href="https://www.thf-berlin.de/" dir="ltr" rel="noopener">', tempelhof)
         self.assertIn("&lt;b&gt;בורוס&lt;/b&gt;", pages["2024/boros/index.html"])
+
+    def test_writes_resized_photos_beside_the_post(self) -> None:
+        build(self.output, self.source)
+        folder = self.output / "2023" / "tempelhof"
+
+        self.assertEqual(
+            sorted(p.name for p in folder.iterdir()), ["01-1600.jpg", "01-800.jpg", "index.html"]
+        )
+        html = (folder / "index.html").read_text(encoding="utf-8")
+        self.assertIn('srcset="01-800.jpg 800w, 01-1600.jpg 1600w"', html)
+        self.assertFalse((folder / "01.jpg").exists(), "originals are not published")
 
     def test_copies_the_static_files(self) -> None:
         build(self.output, self.source)

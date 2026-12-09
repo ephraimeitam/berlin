@@ -4,6 +4,7 @@ import shutil
 from pathlib import Path
 
 from berlin.content import PostError, read_posts
+from berlin.images import Photo, process_photo
 from berlin.render import render_page, site_pages
 from berlin.site import SITE
 
@@ -15,7 +16,8 @@ def build(output: Path = DEFAULT_OUTPUT, source: Path = DEFAULT_SOURCE) -> Path:
     """Write the site into ``output`` and return the path of its home page.
 
     ``source`` is the folder holding ``posts/``, ``templates/`` and ``static/``.
-    ``output`` is emptied first, so pages of removed posts do not linger.
+    ``output`` is emptied first, so pages of removed posts do not linger. Resized
+    photos are cached in ``source/.cache/photos`` and reused while unchanged.
     """
     resolved_source = source.resolve()
     resolved_output = output.resolve()
@@ -31,7 +33,16 @@ def build(output: Path = DEFAULT_OUTPUT, source: Path = DEFAULT_SOURCE) -> Path:
     output.mkdir(parents=True)
     shutil.copytree(source / "static", output / "static")
 
-    for page in site_pages(SITE, posts):
+    cache = source / ".cache" / "photos"
+    photos: dict[tuple[str, str], tuple[Photo, ...]] = {}
+    for post in posts:
+        folder = output / post.trip / post.slug
+        photos[(post.trip, post.slug)] = tuple(
+            process_photo(path, folder, f"{number:02}", cache)
+            for number, path in enumerate(post.photos, start=1)
+        )
+
+    for page in site_pages(SITE, posts, photos):
         target = output / page.path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(render_page(template, page, SITE), encoding="utf-8")

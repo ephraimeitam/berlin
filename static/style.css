@@ -219,6 +219,10 @@ bdi[dir="ltr"] {
   list-style: none;
 }
 
+.photos a {
+  display: block;
+}
+
 .photos img {
   display: block;
   inline-size: 100%;

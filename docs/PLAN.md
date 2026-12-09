@@ -49,6 +49,7 @@ templates/                  page.html and its partials
 static/                     style.css, fonts, favicon
 tests/                      unittest
 _site/                      build output (git-ignored)
+.cache/photos/              resized photos, reused while the original is unchanged (git-ignored)
 ```
 
 - `uv run build` writes `_site/`. `uv run serve` serves it on `http://localhost:8000` for preview.

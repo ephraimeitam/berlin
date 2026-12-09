@@ -20,3 +20,6 @@ __pycache__/
 # Claude Code local state
 .claude/settings.local.json
 .claude/worktrees/
+
+# Resized photos, reused between builds
+.cache/
