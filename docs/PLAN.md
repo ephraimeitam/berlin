@@ -90,7 +90,7 @@ Collected through the browser, signed in to my account, reading only:
 3. Photos are downloaded only after I approve the list.
 4. I review each post before it becomes a `posts/<date>-<slug>/` folder: title, tags, and anything that only makes sense inside the group ("link in the comments").
 
-Found on 9 December 2026: 15 posts from 2022 to 2026 (13 in "ברלין למטיילים - Berlin for Travelers", one each in two other Berlin groups) and their 64 photos (27 MB, up to 2048px). The Facebook data export ("Download your information") remains a fallback if full-resolution photos are needed.
+Found on 9 December 2026: 15 posts from 2022 to 2026 (13 in "ברלין למטיילים - Berlin for Travelers", one each in two other Berlin groups) and their 64 photos (27 MB, up to 2048px). Two posts that only recommend a tour guide are left out, since third parties are not named (§9): 13 posts and 59 photos go on the site. The Facebook data export ("Download your information") remains a fallback if full-resolution photos are needed.
 
 The raw material never enters the repository (`facebook-export/` is git-ignored).
 
