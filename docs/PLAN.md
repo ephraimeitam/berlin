@@ -1,0 +1,170 @@
+# Berlin — project plan
+
+A personal travel site that collects the posts I have written about my yearly trips to Berlin (every year since 2018, one to three weeks each). The posts were first published in a Facebook travellers' group; the site gives them a permanent, browsable home that is not tied to Facebook.
+
+## 1. Goals
+
+1. Every post I wrote about Berlin is on the site, with its photos, readable on a phone.
+2. Readers can browse by trip (year) and, later, by topic (food, museums, neighbourhoods) and on a map.
+3. Adding next year's posts takes minutes: a folder, the text, the photos, a pull request.
+4. The site costs nothing to run and does not depend on any service besides GitHub.
+
+**Not goals:** comments, accounts, a CMS or admin screen, analytics, multiple languages.
+
+## 2. Scale
+
+Fewer than 20 posts today, a few more each year. The design should stay comfortable at around 100 posts. Photos are the bulk of the size.
+
+## 3. Decisions
+
+| #   | Topic                | Decision                                                                                                       | Why                                                                                                       |
+| --- | -------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 1   | Hosting              | GitHub Pages, deployed by GitHub Actions                                                                       | Free, versioned, no server. A custom domain can be added later.                                           |
+| 2   | How pages are made   | A small Python build script that renders static HTML from one template                                         | Hand-written HTML repeats the layout in every page; a framework (Astro, Jekyll) is more than 20 posts need |
+| 3   | Post source format   | Plain text with a short header, one folder per post (see §5)                                                   | Facebook posts are plain text; no Markdown needed. Easy to paste.                                         |
+| 4   | Python tooling       | `uv` for Python 3.12 and dependencies; `ruff` (lint, format), `mypy`, `unittest`                               | `uv` is installed; system Python is 3.9                                                                   |
+| 5   | Runtime dependencies | Pillow only (image resizing). The rest is the standard library.                                                | Keeps the build readable and long-lived                                                                   |
+| 6   | Content language     | Hebrew, right-to-left                                                                                          | The posts are in Hebrew                                                                                   |
+| 7   | Development language | English: code, comments, commits, PRs, issues, docs                                                            | Same convention as my other projects                                                                      |
+| 8   | What is imported     | My own posts only. No comments, no other members' names or posts.                                              | Comments are other people's content                                                                       |
+| 9   | Repository           | `ephraimeitam/berlin`. Private while setting up; public when the first deploy happens (Pages on Free needs it) | Nothing goes public before I have reviewed it                                                             |
+| 10  | Workflow             | One issue per change, one branch and PR per issue, no direct pushes to `main`                                  | Same as my other projects                                                                                 |
+
+## 4. Architecture
+
+```
+posts/                      source content, one folder per post
+  2023-05-14-tempelhof/
+    post.txt                header + text
+    01.jpg 02.jpg           original photos, in display order
+src/berlin/                 the build package
+  content.py                read and validate posts (pure, tested)
+  render.py                 fill the template (pure, tested)
+  images.py                 resize photos with Pillow
+  build.py                  entry point: posts/ -> _site/
+templates/                  page.html and its partials
+static/                     style.css, fonts, favicon
+tests/                      unittest
+_site/                      build output (git-ignored)
+```
+
+- `uv run build` writes `_site/`. `uv run serve` serves it on `http://localhost:8000` for preview.
+- The site lives at `https://ephraimeitam.github.io/berlin/`, so every link is relative or uses a configured base path. Nothing assumes it is at the domain root.
+- GitHub Actions: on every PR, run the checks and the build; on `main`, build and deploy to Pages.
+
+### Pages
+
+| Page             | URL                    | Contents                                                     |
+| ---------------- | ---------------------- | ------------------------------------------------------------ |
+| Home             | `/`                    | A short intro, the trips newest first, the latest posts      |
+| Trip             | `/2023/`               | The trip's dates and its posts in order                      |
+| Post             | `/2023/tempelhof/`     | Title, date, text, photos; previous / next post in the trip  |
+| Tag (M3)         | `/tags/food/`          | Every post with that tag, across trips                       |
+| Map (M3)         | `/map/`                | Every place mentioned, linked to its post                    |
+
+## 5. Post format
+
+```
+title: שדה התעופה טמפלהוף ביום ראשון
+date: 2023-05-14
+trip: 2023
+tags: parks, neighbourhoods
+places: Tempelhofer Feld | 52.4730, 13.4039
+---
+הטקסט של הפוסט, כמו שהוא בפייסבוק.
+
+שורה ריקה מפרידה בין פסקאות.
+```
+
+- `title`, `date` and `trip` are required. `tags` and `places` are optional; `places` may repeat.
+- Links in the text become clickable. No other markup.
+- The folder name gives the URL slug (`tempelhof`); the date prefix keeps folders in order.
+- Photos are every image in the folder, in file-name order, resized at build time to 1600px and 800px wide with `srcset` and lazy loading.
+
+## 6. Getting the posts out of Facebook
+
+1. Request the export: Facebook → Settings → Accounts Center → Your information and permissions → Download your information → JSON, only "Groups" activity. It can take from minutes to days.
+2. An importer reads the export and writes one `posts/<date>-<slug>/` folder per post in the Berlin group, with its photos. Facebook's JSON stores Hebrew as mis-encoded Latin-1; the importer fixes that.
+3. I review each imported post before it is merged: title, tags, and anything that only makes sense inside the group ("as someone asked here").
+
+The raw export never enters the repository (`facebook-export/` is git-ignored).
+
+## 7. Roadmap
+
+Each row is one issue and one PR. Numbers are the roadmap order, not GitHub issue numbers.
+
+### M0 — Foundation
+
+| #   | Issue                                                                                     | Area  |
+| --- | ----------------------------------------------------------------------------------------- | ----- |
+| 1   | This plan, `CLAUDE.md`, PR and issue templates, pre-push hook, `plan-to-issues` skill     | docs  |
+| 2   | GitHub setup: labels and milestones                                                       | infra |
+| 3   | Python project with `uv`: package layout, ruff, mypy, unittest, a sample test             | infra |
+| 4   | CI on pull requests: lint, format, typecheck, tests, build; the `verify` skill            | infra |
+
+**Result:** an empty project where every PR is checked automatically.
+
+### M1 — First version online
+
+| #   | Issue                                                                                  | Area    |
+| --- | -------------------------------------------------------------------------------------- | ------- |
+| 5   | Post format: read and validate `post.txt`, with tests for every error                  | content |
+| 6   | Page template and style: RTL, Hebrew font, mobile first, dark mode; the `rtl-check` skill | design  |
+| 7   | Build: post, trip and home pages; previous / next links; base path                     | build   |
+| 8   | Photos: resize, `srcset`, lazy loading, tap to enlarge                                 | build   |
+| 9   | Two or three posts entered by hand, to try the format on real content                  | content |
+| 10  | Deploy to GitHub Pages (repository becomes public)                                     | infra   |
+
+**Result:** the site is live with a few posts.
+
+### M2 — All the posts
+
+| #   | Issue                                                                       | Area    |
+| --- | --------------------------------------------------------------------------- | ------- |
+| 11  | Facebook export importer, with tests on a small fake export                 | content |
+| 12  | Import every post; review and edit them together (one PR per trip)          | content |
+| 13  | `add-post` skill: turn pasted text and photos into a post folder and a PR   | docs    |
+
+**Result:** every post is on the site, and next year's posts are easy to add.
+
+### M3 — Finding things
+
+| #   | Issue                                                    | Area     |
+| --- | -------------------------------------------------------- | -------- |
+| 14  | Tag pages and tags on every post                         | build    |
+| 15  | Map of places (Leaflet + OpenStreetMap)                  | build    |
+| 16  | Search (Pagefind)                                        | build    |
+| 17  | Social preview (Open Graph), RSS feed, sitemap           | build    |
+
+### Later, maybe
+
+- A custom domain.
+- A "practical Berlin" page: transport, where to stay, what I would do on a first visit.
+
+## 8. Skills
+
+Adapted from the `wedding` project where they fit; each arrives with the issue that makes it usable.
+
+| Skill            | From      | Arrives in | Purpose                                                             |
+| ---------------- | --------- | ---------- | ------------------------------------------------------------------- |
+| `plan-to-issues` | wedding   | #1         | Turn one milestone of this plan into GitHub issues                  |
+| `verify`         | wedding   | #4         | Run every CI gate locally before a PR                               |
+| `rtl-check`      | wedding   | #6         | Look at the built pages at phone and desktop width, RTL, dark mode  |
+| `add-post`       | new       | #13        | Add a post from pasted text and photos                              |
+
+`new-module` is not carried over: it scaffolds Next.js and MongoDB layers this project does not have.
+
+## 9. Privacy
+
+- No names of other group members, in posts, commits, issues or PRs.
+- Photos with recognisable people who are not me: I decide per photo during the review in #12.
+- Photo metadata (GPS, camera) is stripped when images are resized.
+- The Facebook export stays outside the repository.
+
+## 10. Open questions
+
+| Question                                     | Needed by |
+| -------------------------------------------- | --------- |
+| The site's name and the intro text on the home page | #6        |
+| How I want to be named on the site (full name, first name, none) | #6 |
+| Whether to keep each post's original Facebook date or the date of the visit | #9 |
