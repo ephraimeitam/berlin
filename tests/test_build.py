@@ -1,39 +1,128 @@
+"""End to end: a small fake posts/ folder built into a temporary directory."""
+
+import re
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
 from berlin.build import build
+from berlin.content import PostError
 
 ROOT = Path(__file__).resolve().parent.parent
+
+POSTS = {
+    "2023-05-14-tempelhof": (
+        "title: טמפלהוף\ndate: 2023-05-14\ntrip: 2023\ntags: parks\n---\n"
+        "הלכנו ל-Tempelhofer Feld. אתר: https://www.thf-berlin.de/\n\n"
+        "מחיר: 3 < 5 & זול.\n"
+    ),
+    "2024-07-28-haus-der-liebe": ("title: בית האהבה\ndate: 2024-07-28\ntrip: 2024\n---\nתערוכה.\n"),
+    "2024-07-30-boros": ("title: <b>בורוס</b>\ndate: 2024-07-30\ntrip: 2024\n---\nבונקר.\n"),
+}
 
 
 class BuildTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
-        self.output = Path(self.tmp.name) / "nested" / "_site"
+        base = Path(self.tmp.name)
+        self.source = base / "source"
+        shutil.copytree(ROOT / "templates", self.source / "templates")
+        shutil.copytree(ROOT / "static", self.source / "static")
+        for folder, text in POSTS.items():
+            (self.source / "posts" / folder).mkdir(parents=True)
+            (self.source / "posts" / folder / "post.txt").write_text(text, encoding="utf-8")
+        self.output = base / "nested" / "_site"
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def test_writes_a_hebrew_rtl_home_page(self) -> None:
-        index = build(self.output, ROOT)
+    def pages(self) -> dict[str, str]:
+        return {
+            p.relative_to(self.output).as_posix(): p.read_text(encoding="utf-8")
+            for p in self.output.rglob("*.html")
+        }
 
-        html = index.read_text(encoding="utf-8")
+    def test_writes_home_trip_and_post_pages(self) -> None:
+        index = build(self.output, self.source)
+
         self.assertEqual(index, self.output / "index.html")
-        self.assertIn('<html lang="he" dir="rtl">', html)
-        self.assertIn('href="./static/style.css"', html)
+        self.assertEqual(
+            sorted(self.pages()),
+            [
+                "2023/index.html",
+                "2023/tempelhof/index.html",
+                "2024/boros/index.html",
+                "2024/haus-der-liebe/index.html",
+                "2024/index.html",
+                "index.html",
+            ],
+        )
+
+    def test_every_page_is_hebrew_rtl_with_relative_links(self) -> None:
+        build(self.output, self.source)
+
+        for path, html in self.pages().items():
+            with self.subTest(page=path):
+                self.assertIn('<html lang="he" dir="rtl">', html)
+                self.assertIsNone(re.search(r'(href|src)="/', html))
+
+    def test_every_internal_link_resolves(self) -> None:
+        build(self.output, self.source)
+
+        for path, html in self.pages().items():
+            page = self.output / path
+            for href in re.findall(r'(?:href|src)="([^"]+)"', html):
+                if href.startswith(("http:", "https:", "mailto:")):
+                    continue
+                target = (page.parent / href).resolve()
+                if target.is_dir():
+                    target = target / "index.html"
+                with self.subTest(page=path, href=href):
+                    self.assertTrue(target.is_file())
+
+    def test_text_is_escaped_and_urls_are_links(self) -> None:
+        build(self.output, self.source)
+        pages = self.pages()
+
+        tempelhof = pages["2023/tempelhof/index.html"]
+        self.assertIn("3 &lt; 5 &amp; זול", tempelhof)
+        self.assertIn('<a href="https://www.thf-berlin.de/" dir="ltr" rel="noopener">', tempelhof)
+        self.assertIn("&lt;b&gt;בורוס&lt;/b&gt;", pages["2024/boros/index.html"])
 
     def test_copies_the_static_files(self) -> None:
-        build(self.output, ROOT)
+        build(self.output, self.source)
 
         self.assertTrue((self.output / "static" / "style.css").is_file())
         self.assertTrue((self.output / "static" / "favicon.svg").is_file())
 
-    def test_no_link_starts_at_the_domain_root(self) -> None:
-        html = build(self.output, ROOT).read_text(encoding="utf-8")
+    def test_removes_pages_of_deleted_posts(self) -> None:
+        build(self.output, self.source)
+        shutil.rmtree(self.source / "posts" / "2024-07-30-boros")
 
-        self.assertNotIn('href="/', html)
-        self.assertNotIn('src="/', html)
+        build(self.output, self.source)
+
+        self.assertFalse((self.output / "2024" / "boros").exists())
+
+    def test_builds_a_home_page_without_posts(self) -> None:
+        shutil.rmtree(self.source / "posts")
+
+        build(self.output, self.source)
+
+        self.assertEqual(sorted(self.pages()), ["index.html"])
+
+    def test_a_broken_post_stops_the_build(self) -> None:
+        (self.source / "posts" / "2024-07-30-boros" / "post.txt").write_text(
+            "title: x\n---\ny\n", encoding="utf-8"
+        )
+
+        with self.assertRaises(PostError):
+            build(self.output, self.source)
+
+    def test_refuses_to_empty_the_source_folder(self) -> None:
+        with self.assertRaises(ValueError):
+            build(self.source, self.source)
+        self.assertTrue((self.source / "posts").is_dir())
 
 
 if __name__ == "__main__":
