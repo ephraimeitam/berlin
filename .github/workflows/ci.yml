@@ -19,8 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # uv reads the Python version from .python-version
-      - uses: astral-sh/setup-uv@v10
+      # setup-uv publishes no floating major tag, so pin the release.
+      # uv reads the Python version from .python-version.
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
