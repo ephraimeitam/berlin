@@ -1,7 +1,9 @@
 import datetime
+import json
+import re
 import unittest
 
-from berlin.content import Post
+from berlin.content import Place, Post
 from berlin.images import Photo, Size
 from berlin.render import (
     Page,
@@ -10,6 +12,7 @@ from berlin.render import (
     group_trips,
     hebrew_date,
     isolate_latin,
+    map_content,
     photo_list,
     post_content,
     render_page,
@@ -19,7 +22,7 @@ from berlin.render import (
 from berlin.site import Site
 
 TEMPLATE = (
-    '<title>$title</title><a href="$root">$site_name</a><p>$tagline</p>$content<p>$author</p>'
+    '<title>$title</title>$head<a href="$root">$site_name</a><p>$tagline</p>$content<p>$author</p>'
 )
 SITE = Site(
     name="אתר",
@@ -37,6 +40,7 @@ def make_post(
     title: str = "כותרת",
     paragraphs: tuple[str, ...] = ("טקסט",),
     tags: tuple[str, ...] = (),
+    places: tuple[Place, ...] = (),
 ) -> Post:
     day = datetime.date.fromisoformat(date)
     return Post(
@@ -45,7 +49,7 @@ def make_post(
         date=day,
         trip=trip or str(day.year),
         tags=tags,
-        places=(),
+        places=places,
         paragraphs=paragraphs,
         photos=(),
     )
@@ -267,6 +271,55 @@ class GroupTagsTest(unittest.TestCase):
         self.assertEqual(tags["אגמים"], (new, old))
 
 
+class MapContentTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.old = make_post(
+            "old", "2023-05-14", title="ישן", places=(Place("Tempelhofer Feld", 52.473, 13.4039),)
+        )
+        self.new = make_post(
+            "new",
+            "2024-07-28",
+            title="חדש",
+            places=(Place("Admiralbrücke", 52.4953, 13.4151), Place("</script>", 52.5, 13.4)),
+        )
+        self.html = map_content([self.old, self.new, make_post("none", "2024-07-29")])
+
+    def places(self) -> list[dict[str, object]]:
+        match = re.search(r'<script type="application/json" id="places">(.*?)</script>', self.html)
+        assert match is not None
+        data = json.loads(match.group(1))
+        assert isinstance(data, list)
+        return data
+
+    def test_data_has_every_place_with_its_post(self) -> None:
+        self.assertEqual(
+            [(p["name"], p["href"], p["post"]) for p in self.places()],
+            [
+                ("Admiralbrücke", "../2024/new/", "חדש"),
+                ("</script>", "../2024/new/", "חדש"),
+                ("Tempelhofer Feld", "../2023/old/", "ישן"),
+            ],
+        )
+        self.assertEqual(self.places()[2]["lat"], 52.473)
+
+    def test_a_place_name_cannot_end_the_data_script(self) -> None:
+        self.assertEqual(self.html.count("</script>"), 3)
+
+    def test_list_works_without_javascript_newest_post_first(self) -> None:
+        self.assertIn("3 מקומות מ-2 פוסטים", self.html)
+        self.assertLess(
+            self.html.index('<li><a href="../2024/new/">'),
+            self.html.index('<li><a href="../2023/old/">'),
+        )
+        self.assertIn('<ul><li><bdi dir="ltr">Tempelhofer Feld</bdi></li></ul>', self.html)
+        self.assertNotIn("2024/none/", self.html)
+
+    def test_loads_leaflet_and_the_map_script_from_the_site(self) -> None:
+        self.assertIn('<div id="map" class="map" dir="ltr"', self.html)
+        self.assertIn('<script src="../static/leaflet/leaflet.js" defer></script>', self.html)
+        self.assertIn('<script src="../static/map.js" defer></script>', self.html)
+
+
 class SitePagesTest(unittest.TestCase):
     def setUp(self) -> None:
         self.posts = [
@@ -344,6 +397,19 @@ class SitePagesTest(unittest.TestCase):
 
         self.assertFalse(any(page.path.startswith("tags/") for page in pages))
         self.assertNotIn("tags/", pages[0].content)
+
+    def test_no_map_without_places(self) -> None:
+        self.assertNotIn("map/index.html", self.pages)
+        self.assertNotIn('href="map/"', self.pages["index.html"].content)
+
+    def test_map_page_and_home_link_when_a_post_has_places(self) -> None:
+        post = make_post("a", "2024-07-28", places=(Place("Teufelsberg", 52.4977, 13.243),))
+        pages = {page.path: page for page in site_pages(SITE, [post])}
+
+        page = pages["map/index.html"]
+        self.assertEqual((page.depth, page.title), (1, "מפה"))
+        self.assertIn('href="../static/leaflet/leaflet.css"', page.head)
+        self.assertIn('href="map/"', pages["index.html"].content)
 
     def test_home_without_posts_has_only_the_intro(self) -> None:
         (home,) = site_pages(SITE, [])

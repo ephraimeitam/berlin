@@ -1,5 +1,6 @@
 """End to end: a small fake posts/ folder built into a temporary directory."""
 
+import json
 import re
 import shutil
 import tempfile
@@ -16,7 +17,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 POSTS = {
     "2023-05-14-tempelhof": (
-        "title: טמפלהוף\ndate: 2023-05-14\ntrip: 2023\ntags: פארקים, אמנות\n---\n"
+        "title: טמפלהוף\ndate: 2023-05-14\ntrip: 2023\ntags: פארקים, אמנות\n"
+        "places: Tempelhofer Feld | 52.4730, 13.4039\n---\n"
         "הלכנו ל-Tempelhofer Feld. אתר: https://www.thf-berlin.de/\n\n"
         "מחיר: 3 < 5 & זול.\n"
     ),
@@ -68,6 +70,7 @@ class BuildTest(unittest.TestCase):
                 "2024/haus-der-liebe/index.html",
                 "2024/index.html",
                 "index.html",
+                "map/index.html",
                 "tags/art/index.html",
                 "tags/index.html",
                 "tags/parks/index.html",
@@ -157,6 +160,21 @@ class BuildTest(unittest.TestCase):
         self.assertNotIn("boros", art)
         self.assertIn('href="../../tags/parks/"', pages["2023/tempelhof/index.html"])
         self.assertIn('href="tags/"', pages["index.html"])
+
+    def test_every_map_pin_links_to_a_post_and_leaflet_is_published(self) -> None:
+        build(self.output, self.source, SITE)
+        page = self.output / "map" / "index.html"
+        html = page.read_text(encoding="utf-8")
+
+        match = re.search(r'id="places">(.*?)</script>', html)
+        assert match is not None
+        places = json.loads(match.group(1))
+        self.assertEqual([p["name"] for p in places], ["Tempelhofer Feld"])
+        for place in places:
+            self.assertTrue((page.parent / place["href"] / "index.html").is_file())
+        self.assertIn('<link rel="stylesheet" href="../static/leaflet/leaflet.css">', html)
+        for name in ("leaflet/leaflet.js", "leaflet/leaflet.css", "leaflet/LICENSE", "map.js"):
+            self.assertTrue((self.output / "static" / name).is_file(), name)
 
     def test_an_unknown_tag_stops_the_build(self) -> None:
         (self.source / "posts" / "2024-07-30-boros" / "post.txt").write_text(
