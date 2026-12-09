@@ -100,12 +100,14 @@ Each row is one issue and one PR. Numbers are the roadmap order, not GitHub issu
 
 ### M0 — Foundation
 
-| #   | Issue                                                                                     | Area  |
-| --- | ----------------------------------------------------------------------------------------- | ----- |
-| 1   | This plan, `CLAUDE.md`, PR and issue templates, pre-push hook, `plan-to-issues` skill     | docs  |
-| 2   | GitHub setup: labels and milestones                                                       | infra |
-| 3   | Python project with `uv`: package layout, ruff, mypy, unittest, a sample test             | infra |
-| 4   | CI on pull requests: lint, format, typecheck, tests, build; the `verify` skill            | infra |
+| #   | Issue                                                                                     | Area  | GitHub                  |
+| --- | ----------------------------------------------------------------------------------------- | ----- | ----------------------- |
+| 1   | This plan, `CLAUDE.md`, PR and issue templates, pre-push hook, `plan-to-issues` skill     | docs  | PR #1 (done)            |
+| 2   | GitHub setup: labels and milestones                                                       | infra | Done without an issue   |
+| 3   | Python project with `uv`: package layout, ruff, mypy, unittest, a sample test             | infra | #2                      |
+| 4   | CI on pull requests: lint, format, typecheck, tests, build; the `verify` skill            | infra | #3                      |
+
+Row 2 was done directly (`gh label create`, `gh api .../milestones`): the issues for rows 3 and 4 needed the labels and the milestone to exist first.
 
 **Result:** an empty project where every PR is checked automatically.
 
