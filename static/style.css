@@ -198,14 +198,14 @@ bdi[dir="ltr"] {
   list-style: none;
 }
 
-.tags a {
+.tags span {
   display: inline-block;
   border-radius: 999px;
   background: var(--accent-soft);
   padding-block: 0.125rem;
   padding-inline: 0.75rem;
+  color: var(--accent);
   font-size: 0.9375rem;
-  text-decoration: none;
 }
 
 /* Photos: full width on a phone, two columns when there is room */

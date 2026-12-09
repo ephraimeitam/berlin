@@ -1,13 +1,10 @@
-"""Entry point: turn posts/ into a static site in _site/.
-
-For now this writes the home page and the static files; trip and post pages
-arrive in #9 (docs/PLAN.md §7).
-"""
+"""Entry point: turn posts/ into a static site in _site/."""
 
 import shutil
 from pathlib import Path
 
-from berlin.render import Page, home_content, render_page
+from berlin.content import PostError, read_posts
+from berlin.render import render_page, site_pages
 from berlin.site import SITE
 
 DEFAULT_OUTPUT = Path("_site")
@@ -17,18 +14,33 @@ DEFAULT_SOURCE = Path()
 def build(output: Path = DEFAULT_OUTPUT, source: Path = DEFAULT_SOURCE) -> Path:
     """Write the site into ``output`` and return the path of its home page.
 
-    ``source`` is the folder holding ``templates/`` and ``static/``.
+    ``source`` is the folder holding ``posts/``, ``templates/`` and ``static/``.
+    ``output`` is emptied first, so pages of removed posts do not linger.
     """
-    template = (source / "templates" / "page.html").read_text(encoding="utf-8")
-    output.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(source / "static", output / "static", dirs_exist_ok=True)
+    resolved_source = source.resolve()
+    resolved_output = output.resolve()
+    if resolved_output == resolved_source or resolved_output in resolved_source.parents:
+        raise ValueError(f"refusing to empty {output}: it holds the source folder")
 
-    index = output / "index.html"
-    home = Page(content=home_content(SITE), depth=0)
-    index.write_text(render_page(template, home, SITE), encoding="utf-8")
-    return index
+    template = (source / "templates" / "page.html").read_text(encoding="utf-8")
+    posts_root = source / "posts"
+    posts = read_posts(posts_root) if posts_root.is_dir() else []
+
+    if output.exists():
+        shutil.rmtree(output)
+    output.mkdir(parents=True)
+    shutil.copytree(source / "static", output / "static")
+
+    for page in site_pages(SITE, posts):
+        target = output / page.path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(render_page(template, page, SITE), encoding="utf-8")
+    return output / "index.html"
 
 
 def main() -> None:
-    index = build()
-    print(f"Wrote {index}")
+    try:
+        index = build()
+    except PostError as error:
+        raise SystemExit(f"Build failed: {error}") from None
+    print(f"Wrote {index.parent}/")

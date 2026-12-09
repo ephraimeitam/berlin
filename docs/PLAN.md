@@ -60,7 +60,7 @@ _site/                      build output (git-ignored)
 | Page             | URL                    | Contents                                                     |
 | ---------------- | ---------------------- | ------------------------------------------------------------ |
 | Home             | `/`                    | A short intro, the trips newest first, the latest posts      |
-| Trip             | `/2023/`               | The trip's dates and its posts in order                      |
+| Trip             | `/2023/`               | How many posts, and the posts in date order                  |
 | Post             | `/2023/tempelhof/`     | Title, date, text, photos; previous / next post in the trip  |
 | Tag (M3)         | `/tags/food/`          | Every post with that tag, across trips                       |
 | Map (M3)         | `/map/`                | Every place mentioned, linked to its post                    |

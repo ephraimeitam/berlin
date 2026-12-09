@@ -1,12 +1,45 @@
+import datetime
 import unittest
 
-from berlin.render import Page, isolate_latin, render_page, root
+from berlin.content import Post
+from berlin.render import (
+    Page,
+    format_text,
+    group_trips,
+    hebrew_date,
+    isolate_latin,
+    post_content,
+    render_page,
+    root,
+    site_pages,
+)
 from berlin.site import Site
 
 TEMPLATE = (
     '<title>$title</title><a href="$root">$site_name</a><p>$tagline</p>$content<p>$author</p>'
 )
 SITE = Site(name="אתר", tagline="Ich bin ein Berliner, פעם בשנה", author="אפרים", intro=("שלום",))
+
+
+def make_post(
+    slug: str,
+    date: str,
+    trip: str | None = None,
+    title: str = "כותרת",
+    paragraphs: tuple[str, ...] = ("טקסט",),
+    tags: tuple[str, ...] = (),
+) -> Post:
+    day = datetime.date.fromisoformat(date)
+    return Post(
+        slug=slug,
+        title=title,
+        date=day,
+        trip=trip or str(day.year),
+        tags=tags,
+        places=(),
+        paragraphs=paragraphs,
+        photos=(),
+    )
 
 
 class RootTest(unittest.TestCase):
@@ -35,16 +68,176 @@ class IsolateLatinTest(unittest.TestCase):
         )
 
 
+class FormatTextTest(unittest.TestCase):
+    def test_links_a_url_left_to_right(self) -> None:
+        self.assertEqual(
+            format_text("אתר: https://www.thf-berlin.de/"),
+            'אתר: <a href="https://www.thf-berlin.de/" dir="ltr" rel="noopener">'
+            "https://www.thf-berlin.de/</a>",
+        )
+
+    def test_sentence_punctuation_is_not_part_of_the_url(self) -> None:
+        html = format_text("ראו https://example.de/a. ועוד (https://example.de/b), סוף")
+
+        self.assertIn('href="https://example.de/a"', html)
+        self.assertIn('href="https://example.de/b"', html)
+        self.assertIn("</a>. ועוד (", html)
+        self.assertIn("</a>), סוף", html)
+
+    def test_keeps_balanced_parentheses_in_a_url(self) -> None:
+        html = format_text("https://de.wikipedia.org/wiki/Tempelhof_(Berlin)")
+
+        self.assertIn('href="https://de.wikipedia.org/wiki/Tempelhof_(Berlin)"', html)
+
+    def test_url_ends_at_a_hebrew_letter(self) -> None:
+        html = format_text("https://example.de/xבסוף")
+
+        self.assertIn('href="https://example.de/x"', html)
+        self.assertTrue(html.endswith("</a>בסוף"))
+
+    def test_links_an_email_address(self) -> None:
+        self.assertEqual(
+            format_text("כתבו ל-info@kaj-berlin.de."),
+            'כתבו ל-<a href="mailto:info@kaj-berlin.de" dir="ltr">info@kaj-berlin.de</a>.',
+        )
+
+    def test_escapes_html_in_text_and_urls(self) -> None:
+        html = format_text('a < b & c https://example.de/?a=1&b=2"x')
+
+        self.assertNotIn("<b", html.replace("<bdi", "").replace("</bdi", ""))
+        self.assertIn("&lt;", html)
+        self.assertIn('href="https://example.de/?a=1&amp;b=2"', html)
+        self.assertNotIn('2"x', html)
+
+    def test_isolates_latin_outside_links(self) -> None:
+        self.assertEqual(
+            format_text("הלכנו ל-Tempelhofer Feld, ושם"),
+            'הלכנו ל-<bdi dir="ltr">Tempelhofer Feld</bdi>, ושם',
+        )
+
+
+class DatesTest(unittest.TestCase):
+    def test_hebrew_date(self) -> None:
+        self.assertEqual(hebrew_date(datetime.date(2024, 7, 28)), "28 ביולי 2024")
+        self.assertEqual(hebrew_date(datetime.date(2023, 3, 1)), "1 במרץ 2023")
+
+
+class GroupTripsTest(unittest.TestCase):
+    def test_trips_newest_first_and_posts_in_date_order(self) -> None:
+        posts = [
+            make_post("b", "2024-07-30"),
+            make_post("old", "2023-05-14"),
+            make_post("a", "2024-07-28"),
+        ]
+
+        trips = group_trips(posts)
+
+        self.assertEqual([t.year for t in trips], ["2024", "2023"])
+        self.assertEqual([p.slug for p in trips[0].posts], ["a", "b"])
+
+    def test_trip_comes_from_the_post_not_the_date(self) -> None:
+        trips = group_trips([make_post("late", "2025-01-03", trip="2024")])
+
+        self.assertEqual(trips[0].year, "2024")
+
+
+class PostContentTest(unittest.TestCase):
+    def test_title_date_trip_paragraphs_and_tags(self) -> None:
+        post = make_post(
+            "tempelhof",
+            "2024-07-28",
+            title="טמפלהוף",
+            paragraphs=("אחת\nשורה", "שתיים"),
+            tags=("parks",),
+        )
+
+        html = post_content(post, None, None)
+
+        self.assertIn("<h1>טמפלהוף</h1>", html)
+        self.assertIn('<time datetime="2024-07-28">28 ביולי 2024</time>', html)
+        self.assertIn('<a href="../">ברלין 2024</a>', html)
+        self.assertIn("<p>אחת\nשורה</p>\n<p>שתיים</p>", html)
+        self.assertIn("<span>parks</span>", html)
+        self.assertNotIn("post-nav", html)
+
+    def test_previous_and_next_link_to_sibling_folders(self) -> None:
+        html = post_content(
+            make_post("b", "2024-07-29"),
+            make_post("a", "2024-07-28", title="קודם"),
+            make_post("c", "2024-07-30", title="הבא"),
+        )
+
+        self.assertIn('<a class="prev" href="../a/" rel="prev">', html)
+        self.assertIn('<a class="next" href="../c/" rel="next">', html)
+
+    def test_escapes_the_title(self) -> None:
+        html = post_content(make_post("x", "2024-07-28", title="<script>"), None, None)
+
+        self.assertIn("&lt;", html)
+        self.assertNotIn("<script", html)
+
+
+class SitePagesTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.posts = [
+            make_post("old", "2023-05-14", title="ישן"),
+            make_post("a", "2024-07-28", title="ראשון"),
+            make_post("b", "2024-07-30", title="שני"),
+        ]
+        self.pages = {page.path: page for page in site_pages(SITE, self.posts)}
+
+    def test_one_home_one_page_per_trip_and_per_post(self) -> None:
+        self.assertEqual(
+            sorted(self.pages),
+            [
+                "2023/index.html",
+                "2023/old/index.html",
+                "2024/a/index.html",
+                "2024/b/index.html",
+                "2024/index.html",
+                "index.html",
+            ],
+        )
+
+    def test_depths_match_paths(self) -> None:
+        for path, page in self.pages.items():
+            self.assertEqual(page.depth, path.count("/"), path)
+
+    def test_home_lists_trips_newest_first_and_latest_posts(self) -> None:
+        home = self.pages["index.html"].content
+
+        self.assertLess(home.index('href="2024/"'), home.index('href="2023/"'))
+        self.assertIn("2 פוסטים", home)
+        self.assertIn("פוסט אחד", home)
+        self.assertLess(home.index('href="2024/b/"'), home.index('href="2024/a/"'))
+
+    def test_trip_page_links_to_its_posts_in_order(self) -> None:
+        trip = self.pages["2024/index.html"].content
+
+        self.assertLess(trip.index('href="a/"'), trip.index('href="b/"'))
+        self.assertNotIn("old", trip)
+
+    def test_previous_and_next_stay_within_the_trip(self) -> None:
+        self.assertNotIn("post-nav", self.pages["2023/old/index.html"].content)
+        self.assertIn('href="../b/"', self.pages["2024/a/index.html"].content)
+
+    def test_home_without_posts_has_only_the_intro(self) -> None:
+        (home,) = site_pages(SITE, [])
+
+        self.assertIn("שלום", home.content)
+        self.assertNotIn("cards", home.content)
+
+
 class RenderPageTest(unittest.TestCase):
     def test_home_page_title_is_the_site_name(self) -> None:
-        html = render_page(TEMPLATE, Page(content="<p>x</p>", depth=0), SITE)
+        html = render_page(TEMPLATE, Page("index.html", "<p>x</p>", depth=0), SITE)
 
         self.assertIn("<title>אתר</title>", html)
         self.assertIn('href="./"', html)
         self.assertIn("<p>x</p>", html)
 
     def test_page_title_comes_before_the_site_name(self) -> None:
-        html = render_page(TEMPLATE, Page(content="", depth=2, title="טמפלהוף"), SITE)
+        html = render_page(TEMPLATE, Page("a/b/index.html", "", depth=2, title="טמפלהוף"), SITE)
 
         self.assertIn("<title>טמפלהוף · אתר</title>", html)
         self.assertIn('href="../../"', html)
@@ -52,7 +245,7 @@ class RenderPageTest(unittest.TestCase):
     def test_escapes_text_but_not_content(self) -> None:
         site = Site(name="A & B", tagline="", author="<x>", intro=())
 
-        html = render_page(TEMPLATE, Page(content="<em>ok</em>", depth=0, title="<i>"), site)
+        html = render_page(TEMPLATE, Page("index.html", "<em>ok</em>", depth=0, title="<i>"), site)
 
         self.assertIn("<title>&lt;i&gt; · A &amp; B</title>", html)
         self.assertIn("<p>&lt;x&gt;</p>", html)

@@ -1,33 +1,81 @@
-"""Fill the page template. Pure functions: strings in, strings out."""
+"""Turn posts into pages. Pure functions: data in, HTML strings out."""
 
+import datetime
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from html import escape
 from string import Template
 
+from berlin.content import Post
 from berlin.site import Site
+
+LATEST_POSTS = 5
+
+HEBREW_MONTHS = (
+    "ינואר",
+    "פברואר",
+    "מרץ",
+    "אפריל",
+    "מאי",
+    "יוני",
+    "יולי",
+    "אוגוסט",
+    "ספטמבר",
+    "אוקטובר",
+    "נובמבר",
+    "דצמבר",
+)
 
 # Runs of Latin letters and digits inside Hebrew text, such as "Ich bin ein Berliner".
 LATIN_RUN = re.compile(r"[A-Za-z][A-Za-z0-9 ,.'’-]*[A-Za-z0-9]|[A-Za-z]")
+
+# Web addresses end at whitespace, quotes, angle brackets or Hebrew letters;
+# trailing punctuation belongs to the sentence, not the address.
+URL = r"https?://[^\s<>\"'֐-׿]+"
+EMAIL = r"[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"
+LINK = re.compile(f"(?P<url>{URL})|(?P<email>{EMAIL})")
+TRAILING = ".,;:!?"
 
 
 @dataclass(frozen=True)
 class Page:
     """One page of the site.
 
-    ``content`` is HTML. ``depth`` is how many folders below the site root the page
-    lives (home 0, a trip 1, a post 2); every link to the site's own files is made
-    relative from it, so the site works under /berlin/ and on localhost alike.
+    ``path`` is where it is written, relative to the site root. ``content`` is HTML.
+    ``depth`` is how many folders below the site root the page lives (home 0, a trip 1,
+    a post 2); every link to the site's own files is made relative from it, so the site
+    works under /berlin/ and on localhost alike.
     """
 
+    path: str
     content: str
     depth: int
     title: str | None = None
 
 
+@dataclass(frozen=True)
+class Trip:
+    year: str
+    posts: tuple[Post, ...]
+
+
 def root(depth: int) -> str:
     """The relative path from a page at ``depth`` back to the site root."""
     return "../" * depth if depth else "./"
+
+
+def post_url(post: Post) -> str:
+    """The post's folder, relative to the site root."""
+    return f"{post.trip}/{post.slug}/"
+
+
+def hebrew_date(date: datetime.date) -> str:
+    return f"{date.day} ב{HEBREW_MONTHS[date.month - 1]} {date.year}"
+
+
+def count_posts(n: int) -> str:
+    return "פוסט אחד" if n == 1 else f"{n} פוסטים"
 
 
 def isolate_latin(text: str) -> str:
@@ -42,6 +90,50 @@ def isolate_latin(text: str) -> str:
     return "".join(parts)
 
 
+def format_text(text: str) -> str:
+    """Escape post text, make web and email addresses clickable, isolate Latin runs.
+
+    Links get ``dir="ltr"`` so an address reads left to right inside Hebrew.
+    """
+    parts: list[str] = []
+    end = 0
+    for match in LINK.finditer(text):
+        address = _trim(match.group(0))
+        if not address:
+            continue
+        start = match.start()
+        parts.append(isolate_latin(text[end:start]))
+        if match.group("email"):
+            href = f"mailto:{address}"
+            parts.append(f'<a href="{escape(href)}" dir="ltr">{escape(address)}</a>')
+        else:
+            parts.append(
+                f'<a href="{escape(address)}" dir="ltr" rel="noopener">{escape(address)}</a>'
+            )
+        end = start + len(address)
+    parts.append(isolate_latin(text[end:]))
+    return "".join(parts)
+
+
+def _trim(address: str) -> str:
+    while address and (
+        address[-1] in TRAILING or (address[-1] == ")" and address.count("(") < address.count(")"))
+    ):
+        address = address[:-1]
+    return address
+
+
+def group_trips(posts: Sequence[Post]) -> list[Trip]:
+    """Trips newest first; each trip's posts in date order."""
+    by_year: dict[str, list[Post]] = {}
+    for post in posts:
+        by_year.setdefault(post.trip, []).append(post)
+    return [
+        Trip(year, tuple(sorted(by_year[year], key=lambda p: (p.date, p.slug))))
+        for year in sorted(by_year, reverse=True)
+    ]
+
+
 def render_page(template: str, page: Page, site: Site) -> str:
     title = f"{page.title} · {site.name}" if page.title else site.name
     return Template(template).substitute(
@@ -54,7 +146,106 @@ def render_page(template: str, page: Page, site: Site) -> str:
     )
 
 
-def home_content(site: Site) -> str:
-    """The home page body. Trips and posts are added in #9."""
-    paragraphs = "\n".join(f"<p>{escape(p)}</p>" for p in site.intro)
-    return f'<section class="intro">\n{paragraphs}\n</section>'
+def site_pages(site: Site, posts: Sequence[Post]) -> list[Page]:
+    """Every page of the site: home, one per trip, one per post."""
+    trips = group_trips(posts)
+    pages = [Page("index.html", home_content(site, trips), depth=0)]
+    for trip in trips:
+        pages.append(
+            Page(
+                f"{trip.year}/index.html", trip_content(trip), depth=1, title=trip_title(trip.year)
+            )
+        )
+        for i, post in enumerate(trip.posts):
+            previous = trip.posts[i - 1] if i > 0 else None
+            following = trip.posts[i + 1] if i + 1 < len(trip.posts) else None
+            pages.append(
+                Page(
+                    f"{post_url(post)}index.html",
+                    post_content(post, previous, following),
+                    depth=2,
+                    title=post.title,
+                )
+            )
+    return pages
+
+
+def trip_title(year: str) -> str:
+    return f"ברלין {year}"
+
+
+def home_content(site: Site, trips: Sequence[Trip]) -> str:
+    intro = "\n".join(f"<p>{isolate_latin(p)}</p>" for p in site.intro)
+    parts = [f'<section class="intro">\n{intro}\n</section>']
+    if trips:
+        trip_cards = "\n".join(
+            _card(f"{trip.year}/", trip_title(trip.year), count_posts(len(trip.posts)))
+            for trip in trips
+        )
+        parts.append(f'<h2>הנסיעות</h2>\n<ul class="cards">\n{trip_cards}\n</ul>')
+        latest = sorted(
+            (post for trip in trips for post in trip.posts),
+            key=lambda p: (p.date, p.slug),
+            reverse=True,
+        )[:LATEST_POSTS]
+        post_cards = "\n".join(_post_card(post, post_url(post)) for post in latest)
+        parts.append(f'<h2>פוסטים אחרונים</h2>\n<ul class="cards">\n{post_cards}\n</ul>')
+    return "\n".join(parts)
+
+
+def trip_content(trip: Trip) -> str:
+    cards = "\n".join(_post_card(post, f"{post.slug}/") for post in trip.posts)
+    return (
+        f'<header class="post-header">\n<h1>{escape(trip_title(trip.year))}</h1>\n'
+        f'<p class="meta">{count_posts(len(trip.posts))}</p>\n</header>\n'
+        f'<ul class="cards">\n{cards}\n</ul>'
+    )
+
+
+def post_content(post: Post, previous: Post | None, following: Post | None) -> str:
+    meta = (
+        f'<time datetime="{post.date.isoformat()}">{hebrew_date(post.date)}</time>'
+        f' · <a href="../">{escape(trip_title(post.trip))}</a>'
+    )
+    body = "\n".join(f"<p>{format_text(p)}</p>" for p in post.paragraphs)
+    parts = [
+        "<article>",
+        f'<header class="post-header">\n<h1>{isolate_latin(post.title)}</h1>\n'
+        f'<p class="meta">{meta}</p>\n</header>',
+        f'<div class="post-body">\n{body}\n</div>',
+    ]
+    if post.tags:
+        tags = "".join(f"<li><span>{escape(tag)}</span></li>" for tag in post.tags)
+        parts.append(f'<ul class="tags">{tags}</ul>')
+    if previous or following:
+        links = []
+        if previous:
+            links.append(_nav_link(previous, "prev", "→ הפוסט הקודם"))
+        if following:
+            links.append(_nav_link(following, "next", "הפוסט הבא ←"))
+        parts.append(
+            f'<nav class="post-nav" aria-label="פוסטים נוספים בנסיעה">\n{"".join(links)}\n</nav>'
+        )
+    parts.append("</article>")
+    return "\n".join(parts)
+
+
+def _nav_link(post: Post, rel: str, label: str) -> str:
+    return (
+        f'<a class="{rel}" href="../{escape(post.slug)}/" rel="{rel}">'
+        f'<span class="label">{label}</span><span>{isolate_latin(post.title)}</span></a>'
+    )
+
+
+def _card(href: str, title: str, meta: str) -> str:
+    return (
+        f'<li><a href="{escape(href)}"><span class="title">{isolate_latin(title)}</span>'
+        f'<span class="meta">{meta}</span></a></li>'
+    )
+
+
+def _post_card(post: Post, href: str) -> str:
+    return (
+        f'<li><a href="{escape(href)}"><span class="title">{isolate_latin(post.title)}</span>'
+        f'<span class="meta">{hebrew_date(post.date)}</span></a></li>'
+    )
