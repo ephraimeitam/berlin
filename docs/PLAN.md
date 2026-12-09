@@ -162,7 +162,9 @@ Adapted from the `wedding` project where they fit; each arrives with the issue t
 ## 9. Privacy
 
 - No names of other group members, in posts, commits, issues or PRs.
-- Photos with recognisable people who are not me: I decide per photo during the review in #12.
+- Third parties named in my own posts (such as the tour guide I recommend) are not named on the site either (decided 9 December 2026).
+- Photos are kept as they are; no per-photo review for people in them (decided 9 December 2026).
+- Links I left in the comments ("link in the comments") are moved into the post text, since the site has no comments (decided 9 December 2026).
 - Photo metadata (GPS, camera) is stripped when images are resized.
 - The Facebook export stays outside the repository.
 
