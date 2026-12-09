@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from berlin.build import build
+from berlin.build import build, index_search
 from berlin.content import PostError
 from berlin.site import Site
 
@@ -87,6 +87,7 @@ class BuildTest(unittest.TestCase):
 
     def test_every_internal_link_resolves(self) -> None:
         build(self.output, self.source, SITE)
+        index_search(self.output)
 
         for path, html in self.pages().items():
             page = self.output / path
@@ -175,6 +176,13 @@ class BuildTest(unittest.TestCase):
         self.assertIn('<link rel="stylesheet" href="../static/leaflet/leaflet.css">', html)
         for name in ("leaflet/leaflet.js", "leaflet/leaflet.css", "leaflet/LICENSE", "map.js"):
             self.assertTrue((self.output / "static" / name).is_file(), name)
+
+    def test_search_indexes_the_posts_only(self) -> None:
+        build(self.output, self.source, SITE)
+
+        self.assertEqual(index_search(self.output), 3)
+        for name in ("pagefind-ui.js", "pagefind-ui.css", "pagefind.js"):
+            self.assertTrue((self.output / "pagefind" / name).is_file(), name)
 
     def test_an_unknown_tag_stops_the_build(self) -> None:
         (self.source / "posts" / "2024-07-30-boros" / "post.txt").write_text(

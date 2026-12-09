@@ -204,7 +204,14 @@ def site_pages(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = 
     """
     photos = photos or {}
     trips = group_trips(posts)
-    pages = [Page("index.html", home_content(site, trips), depth=0)]
+    pages = [
+        Page(
+            "index.html",
+            home_content(site, trips),
+            depth=0,
+            head='<link rel="stylesheet" href="pagefind/pagefind-ui.css">' if trips else "",
+        )
+    ]
     for trip in trips:
         pages.append(
             Page(
@@ -260,6 +267,13 @@ def trip_title(year: str) -> str:
 def home_content(site: Site, trips: Sequence[Trip]) -> str:
     intro = "\n".join(f"<p>{isolate_latin(p)}</p>" for p in site.intro)
     parts = [f'<section class="intro">\n{intro}\n</section>']
+    if trips:
+        # Pagefind writes its index and search UI into pagefind/ after the build.
+        parts.append(
+            '<section class="search" aria-label="חיפוש">\n<div id="search"></div>\n'
+            '<script src="pagefind/pagefind-ui.js" defer></script>\n'
+            '<script src="static/search.js" defer></script>\n</section>'
+        )
     if trips:
         trip_cards = "\n".join(
             _card(f"{trip.year}/", trip_title(trip.year), count_posts(len(trip.posts)))
@@ -372,9 +386,10 @@ def post_content(
     )
     body = "\n".join(f"<p>{format_text(p)}</p>" for p in post.paragraphs)
     parts = [
-        "<article>",
+        # Search indexes the title and text only (data-pagefind-body / -ignore).
+        "<article data-pagefind-body>",
         f'<header class="post-header">\n<h1>{isolate_latin(post.title)}</h1>\n'
-        f'<p class="meta">{meta}</p>\n</header>',
+        f'<p class="meta" data-pagefind-ignore>{meta}</p>\n</header>',
         f'<div class="post-body">\n{body}\n</div>',
     ]
     if photos:
@@ -388,7 +403,8 @@ def post_content(
         if following:
             links.append(_nav_link(following, "next", "הפוסט הבא ←"))
         parts.append(
-            f'<nav class="post-nav" aria-label="פוסטים נוספים בנסיעה">\n{"".join(links)}\n</nav>'
+            '<nav class="post-nav" aria-label="פוסטים נוספים בנסיעה" data-pagefind-ignore>\n'
+            f"{''.join(links)}\n</nav>"
         )
     parts.append("</article>")
     return "\n".join(parts)
@@ -411,7 +427,7 @@ def photo_list(photos: Sequence[Photo]) -> str:
             f' width="{small.width}" height="{small.height}"{lazy} decoding="async"'
             f' alt="תמונה {number} מתוך {total}"></a></li>'
         )
-    return '<ul class="photos">\n' + "\n".join(items) + "\n</ul>"
+    return '<ul class="photos" data-pagefind-ignore="all">\n' + "\n".join(items) + "\n</ul>"
 
 
 def _tag_list(tags: Iterable[str], tag_names: Mapping[str, str], site_root: str) -> str:
@@ -419,7 +435,7 @@ def _tag_list(tags: Iterable[str], tag_names: Mapping[str, str], site_root: str)
         f'<li><a href="{site_root}{escape(tag_url(tag_names, tag))}">{isolate_latin(tag)}</a></li>'
         for tag in tags
     )
-    return f'<ul class="tags" aria-label="{TAGS_TITLE}">{items}</ul>'
+    return f'<ul class="tags" aria-label="{TAGS_TITLE}" data-pagefind-ignore>{items}</ul>'
 
 
 def _nav_link(post: Post, rel: str, label: str) -> str:

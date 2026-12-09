@@ -315,3 +315,16 @@ bdi[dir="ltr"] {
   list-style: none;
   color: var(--muted);
 }
+
+.search {
+  margin-block: 1.5rem 2rem;
+  --pagefind-ui-scale: 0.9;
+  --pagefind-ui-primary: var(--accent);
+  --pagefind-ui-text: var(--text);
+  --pagefind-ui-background: var(--surface);
+  --pagefind-ui-border: var(--line);
+  --pagefind-ui-tag: var(--accent-soft);
+  --pagefind-ui-border-width: 1px;
+  --pagefind-ui-border-radius: var(--radius);
+  --pagefind-ui-font: var(--font);
+}

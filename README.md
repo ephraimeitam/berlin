@@ -18,7 +18,7 @@ git config core.hooksPath .githooks
 ## Build and preview
 
 ```bash
-uv run build    # writes the site to _site/
+uv run build    # writes the site to _site/ and its search index
 uv run serve    # serves _site/ on http://localhost:8000
 ```
 

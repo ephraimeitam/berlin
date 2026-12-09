@@ -1,6 +1,9 @@
 """Entry point: turn posts/ into a static site in _site/."""
 
+import json
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 from berlin.content import PostError, read_posts
@@ -50,9 +53,28 @@ def build(output: Path = DEFAULT_OUTPUT, source: Path = DEFAULT_SOURCE, site: Si
     return output / "index.html"
 
 
+def index_search(site: Path) -> int:
+    """Run Pagefind over the built ``site``; return how many pages it indexed.
+
+    Pagefind writes its index and search UI into ``site/pagefind/``. Only the posts
+    are indexed: they mark their title and text with ``data-pagefind-body``.
+    """
+    result = subprocess.run(
+        [sys.executable, "-m", "pagefind", "--site", str(site)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise SystemExit(f"Search index failed:\n{result.stdout}{result.stderr}")
+    entry = json.loads((site / "pagefind" / "pagefind-entry.json").read_text(encoding="utf-8"))
+    return sum(int(language["page_count"]) for language in entry["languages"].values())
+
+
 def main() -> None:
     try:
         index = build()
     except PostError as error:
         raise SystemExit(f"Build failed: {error}") from None
-    print(f"Wrote {index.parent}/")
+    pages = index_search(index.parent)
+    print(f"Wrote {index.parent}/ and indexed {pages} posts for search")
