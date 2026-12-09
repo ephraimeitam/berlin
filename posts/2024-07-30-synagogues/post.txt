@@ -2,6 +2,12 @@ title: בתי כנסת ותפילה בברלין
 date: 2024-07-30
 trip: 2024
 tags: היסטוריה יהודית, בתי כנסת
+places: Synagoge Rykestraße | 52.5354, 13.4186
+places: Neue Synagoge | 52.5250, 13.3943
+places: Adass Jisroel, Brunnenstraße 33 | 52.5353, 13.3982
+places: Synagoge Joachimsthaler Straße | 52.5023, 13.3303
+places: Chabad, Münstersche Straße | 52.4939, 13.3077
+places: Synagoge Lindenstraße | 52.5088, 13.3999
 ---
 פוסט נישתי, או במילים אחרות, מי שלא מחפש מקום להתפלל בברלין שיעבור לפוסט הבא.
 
