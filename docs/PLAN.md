@@ -63,7 +63,8 @@ _site/                      build output (git-ignored)
 | Home             | `/`                    | A short intro, the trips newest first, the latest posts      |
 | Trip             | `/2023/`               | How many posts, and the posts in date order                  |
 | Post             | `/2023/tempelhof/`     | Title, date, text, photos; previous / next post in the trip  |
-| Tag (M3)         | `/tags/food/`          | Every post with that tag, across trips                       |
+| Tags             | `/tags/`               | Every tag with its post count; the home page links to it     |
+| Tag              | `/tags/lakes/`         | Every post with that tag, across trips, newest first         |
 | Map (M3)         | `/map/`                | Every place mentioned, linked to its post                    |
 
 ## 5. Post format
@@ -82,7 +83,7 @@ places: Tempelhofer Feld | 52.4730, 13.4039
 
 - `title`, `date` and `trip` are required. `tags` and `places` are optional; `places` may repeat.
 - `date` is the day the post was published on Facebook; `trip` is the year of the trip it belongs to (decided in #11).
-- Tags are in Hebrew, since readers see them.
+- Tags are in Hebrew, since readers see them. Each tag has a Latin name for its page's address, listed in `src/berlin/site.py`; a post with a tag that is not listed stops the build, so a new tag needs a line there (decided in #27).
 - Web and email addresses in the text become links by themselves. `[label](target)` makes a link with its own label; the target is a web address, a `mailto:` address, or another post as `<trip>/<slug>` (e.g. `2024/haus-der-liebe`), checked at build time. No other markup. (Labelled links were added in #11: "link in the comments" reads better as a Hebrew label than as a bare address, and one post links to another.)
 - Each line of a Facebook post is a paragraph, so converted posts get a blank line between lines.
 - The folder name gives the URL slug (`tempelhof`); the date prefix keeps folders in order.

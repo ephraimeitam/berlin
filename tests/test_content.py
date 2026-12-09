@@ -151,6 +151,18 @@ class ParsePostErrorTest(unittest.TestCase):
             2,
         )
 
+    def test_unknown_tag(self) -> None:
+        with self.assertRaises(PostError) as caught:
+            parse_post(VALID, PATH, slug="tempelhof", known_tags={"parks"})
+        self.assertIn("unknown tag 'neighbourhoods'", caught.exception.message)
+        self.assertIn("src/berlin/site.py", caught.exception.message)
+        self.assertEqual(caught.exception.line, 4)
+
+    def test_known_tags(self) -> None:
+        post = parse_post(VALID, PATH, slug="tempelhof", known_tags={"parks", "neighbourhoods"})
+
+        self.assertEqual(post.tags, ("parks", "neighbourhoods"))
+
     def test_bad_link_target(self) -> None:
         self.assert_error(
             "title: א\ndate: 2023-05-14\ntrip: 2023\n---\nשורה\nראו [כאן](www.example.de)\n",
@@ -266,6 +278,14 @@ class ReadFolderTest(unittest.TestCase):
         self.assertIn(
             "link to a post that does not exist: 2023/tempelhof", caught.exception.message
         )
+
+    def test_read_posts_checks_tags_when_given_the_known_ones(self) -> None:
+        self.make("2023-05-14-tempelhof")
+
+        self.assertEqual(len(read_posts(self.root)), 1)
+        with self.assertRaises(PostError) as caught:
+            read_posts(self.root, known_tags={"parks"})
+        self.assertEqual(caught.exception.line, 4)
 
     def test_read_posts_rejects_a_repeated_slug_in_one_trip(self) -> None:
         self.make("2023-05-14-tempelhof")
