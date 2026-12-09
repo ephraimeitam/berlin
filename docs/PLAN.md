@@ -32,6 +32,7 @@ A personal travel site that collects the posts I have written about my yearly tr
 | 11  | Site name            | "איך בין איין ברלינר", tagline "Ich bin ein Berliner, פעם בשנה" (`src/berlin/site.py`)                    | A play on Kennedy's 1963 speech (decided in #12)                                                         |
 | 12  | How I am named       | First name only, in the intro and the footer                                                                   | Decided 9 December 2026                                                                                   |
 | 13  | Font                 | The system's Hebrew font; nothing downloaded                                                                   | Fastest, no third-party requests (decided 9 December 2026)                                                |
+| 14  | Map                  | Leaflet 1.9.4 kept in `static/leaflet/` (not a CDN); tiles from OpenStreetMap, on the map page only, with its attribution | The one exception to goal 4: a map needs tiles, and OpenStreetMap is free and open (decided in #29)       |
 
 ## 4. Architecture
 
@@ -46,7 +47,7 @@ src/berlin/                 the build package
   images.py                 resize photos with Pillow
   build.py                  entry point: posts/ -> _site/
 templates/                  page.html and its partials
-static/                     style.css, fonts, favicon
+static/                     style.css, favicon, map.js, leaflet/ (Leaflet's files and licence)
 tests/                      unittest
 _site/                      build output (git-ignored)
 .cache/photos/              resized photos, reused while the original is unchanged (git-ignored)
@@ -65,7 +66,7 @@ _site/                      build output (git-ignored)
 | Post             | `/2023/tempelhof/`     | Title, date, text, photos; previous / next post in the trip  |
 | Tags             | `/tags/`               | Every tag with its post count; the home page links to it     |
 | Tag              | `/tags/lakes/`         | Every post with that tag, across trips, newest first         |
-| Map (M3)         | `/map/`                | Every place mentioned, linked to its post                    |
+| Map              | `/map/`                | Every place on a map, each linked to its post; also as a list |
 
 ## 5. Post format
 
