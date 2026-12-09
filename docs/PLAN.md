@@ -113,14 +113,14 @@ Row 2 was done directly (`gh label create`, `gh api .../milestones`): the issues
 
 ### M1 — First version online
 
-| #   | Issue                                                                                  | Area    |
-| --- | -------------------------------------------------------------------------------------- | ------- |
-| 5   | Post format: read and validate `post.txt`, with tests for every error                  | content |
-| 6   | Page template and style: RTL, Hebrew font, mobile first, dark mode; the `rtl-check` skill | design  |
-| 7   | Build: post, trip and home pages; previous / next links; base path                     | build   |
-| 8   | Photos: resize, `srcset`, lazy loading, tap to enlarge                                 | build   |
-| 9   | Two or three posts entered by hand, to try the format on real content                  | content |
-| 10  | Deploy to GitHub Pages (repository becomes public)                                     | infra   |
+| #   | Issue                                                                                     | Area    | GitHub |
+| --- | ----------------------------------------------------------------------------------------- | ------- | ------ |
+| 5   | Post format: read and validate `post.txt`, with tests for every error                     | content | #7     |
+| 6   | Page template and style: RTL, Hebrew font, mobile first, dark mode; the `rtl-check` skill | design  | #8     |
+| 7   | Build: post, trip and home pages; previous / next links; base path                        | build   | #9     |
+| 8   | Photos: resize, `srcset`, lazy loading, tap to enlarge                                    | build   | #10    |
+| 9   | Two or three posts entered by hand, to try the format on real content                     | content | #11    |
+| 10  | Deploy to GitHub Pages (repository becomes public)                                        | infra   | #12    |
 
 **Result:** the site is live with a few posts.
 
@@ -174,6 +174,6 @@ Adapted from the `wedding` project where they fit; each arrives with the issue t
 
 | Question                                     | Needed by |
 | -------------------------------------------- | --------- |
-| The site's name and the intro text on the home page | #6        |
-| How I want to be named on the site (full name, first name, none) | #6 |
-| Whether to keep each post's original Facebook date or the date of the visit | #9 |
+| The site's name and the intro text on the home page | #8        |
+| How I want to be named on the site (full name, first name, none) | #8 |
+| Whether to keep each post's original Facebook date or the date of the visit | #11 |
