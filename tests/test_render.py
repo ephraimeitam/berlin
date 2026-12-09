@@ -201,7 +201,7 @@ class PostContentTest(unittest.TestCase):
         self.assertIn('<time datetime="2024-07-28">28 ביולי 2024</time>', html)
         self.assertIn('<a href="../">ברלין 2024</a>', html)
         self.assertIn("<p>אחת\nשורה</p>\n<p>שתיים</p>", html)
-        self.assertIn('<ul class="tags" aria-label="נושאים">', html)
+        self.assertIn('<ul class="tags" aria-label="נושאים" data-pagefind-ignore>', html)
         self.assertIn('<li><a href="../../tags/parks/">פארקים</a></li>', html)
         self.assertNotIn("post-nav", html)
 
@@ -214,6 +214,24 @@ class PostContentTest(unittest.TestCase):
 
         self.assertIn('<a class="prev" href="../a/" rel="prev">', html)
         self.assertIn('<a class="next" href="../c/" rel="next">', html)
+
+    def test_search_indexes_only_the_title_and_text(self) -> None:
+        html = post_content(
+            make_post("b", "2024-07-29", tags=("פארקים",)),
+            make_post("a", "2024-07-28"),
+            None,
+            tag_names=SITE.tags,
+        )
+
+        self.assertIn("<article data-pagefind-body>", html)
+        self.assertIn('<p class="meta" data-pagefind-ignore>', html)
+        self.assertIn('<ul class="tags" aria-label="נושאים" data-pagefind-ignore>', html)
+        self.assertIn('aria-label="פוסטים נוספים בנסיעה" data-pagefind-ignore>', html)
+
+    def test_search_skips_photos_and_their_alt_text(self) -> None:
+        photo = Photo((Size("01-800.jpg", 800, 600),))
+
+        self.assertIn('<ul class="photos" data-pagefind-ignore="all">', photo_list([photo]))
 
     def test_escapes_the_title(self) -> None:
         html = post_content(make_post("x", "2024-07-28", title="<script>"), None, None)
@@ -411,8 +429,19 @@ class SitePagesTest(unittest.TestCase):
         self.assertIn('href="../static/leaflet/leaflet.css"', page.head)
         self.assertIn('href="map/"', pages["index.html"].content)
 
+    def test_home_has_the_search_box(self) -> None:
+        home = self.pages["index.html"]
+
+        self.assertIn('<div id="search"></div>', home.content)
+        self.assertIn('<script src="pagefind/pagefind-ui.js" defer></script>', home.content)
+        self.assertIn('<script src="static/search.js" defer></script>', home.content)
+        self.assertEqual(home.head, '<link rel="stylesheet" href="pagefind/pagefind-ui.css">')
+
     def test_home_without_posts_has_only_the_intro(self) -> None:
         (home,) = site_pages(SITE, [])
+
+        self.assertNotIn("search", home.content)
+        self.assertEqual(home.head, "")
 
         self.assertIn("שלום", home.content)
         self.assertNotIn("cards", home.content)

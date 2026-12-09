@@ -11,7 +11,11 @@ build = "berlin.build:main"
 serve = "berlin.serve:main"
 
 [dependency-groups]
-dev = ["ruff>=0.8", "mypy>=1.13"]
+dev = [
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pagefind[bin]>=1.6,<2",
+]
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]

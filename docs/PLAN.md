@@ -33,6 +33,7 @@ A personal travel site that collects the posts I have written about my yearly tr
 | 12  | How I am named       | First name only, in the intro and the footer                                                                   | Decided 9 December 2026                                                                                   |
 | 13  | Font                 | The system's Hebrew font; nothing downloaded                                                                   | Fastest, no third-party requests (decided 9 December 2026)                                                |
 | 14  | Map                  | Leaflet 1.9.4 kept in `static/leaflet/` (not a CDN); tiles from OpenStreetMap, on the map page only, with its attribution | The one exception to goal 4: a map needs tiles, and OpenStreetMap is free and open (decided in #29)       |
+| 15  | Search               | Pagefind (`pagefind[bin]`, a dev dependency) indexes post titles and text after the build; its UI is on the home page | Runs in the browser from files in the site; no service. Hebrew has no stemmer, so prefixes are not matched (decided in #30) |
 
 ## 4. Architecture
 
@@ -53,7 +54,7 @@ _site/                      build output (git-ignored)
 .cache/photos/              resized photos, reused while the original is unchanged (git-ignored)
 ```
 
-- `uv run build` writes `_site/`. `uv run serve` serves it on `http://localhost:8000` for preview.
+- `uv run build` writes `_site/` and then runs Pagefind over it, which adds the search index in `_site/pagefind/`. `uv run serve` serves it on `http://localhost:8000` for preview.
 - The site lives at `https://ephraimeitam.github.io/berlin/`, so every link is relative or uses a configured base path. Nothing assumes it is at the domain root.
 - GitHub Actions: on every PR, run the checks and the build; on `main`, build and deploy to Pages.
 
