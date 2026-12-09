@@ -2,6 +2,8 @@
 
 My yearly trips to Berlin since 2018, as a static site. The posts were first written in a Facebook travellers' group.
 
+The site: https://ephraimeitam.github.io/berlin/ (built and published by `.github/workflows/deploy.yml` on every merge to `main`).
+
 The plan, decisions and roadmap are in [docs/PLAN.md](docs/PLAN.md).
 
 ## Setup
