@@ -166,7 +166,7 @@ Adapted from the `wedding` project where they fit; each arrives with the issue t
 | `plan-to-issues` | wedding   | #1         | Turn one milestone of this plan into GitHub issues                  |
 | `verify`         | wedding   | #4         | Run every CI gate locally before a PR                               |
 | `rtl-check`      | wedding   | #6         | Look at the built pages at phone and desktop width, RTL, dark mode  |
-| `add-post`       | new       | #20        | Add a post from pasted text and photos                              |
+| `add-post`       | new       | #20        | Turn pasted text or a collected post and its photos into a post folder and a PR; `diff_words.py` lists every change to the original |
 
 `new-module` is not carried over: it scaffolds Next.js and MongoDB layers this project does not have.
 
