@@ -1,0 +1,271 @@
+/*
+ * One stylesheet for every page. Mobile first; Hebrew, right-to-left.
+ * Logical properties only (inline = along the text, block = top to bottom),
+ * so nothing here names a physical side. tests/test_style.py enforces it.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  --bg: #fbfaf7;
+  --surface: #ffffff;
+  --text: #1f1f22;
+  --muted: #5d5d66;
+  --line: #e4e1da;
+  --accent: #b3261e;
+  --accent-soft: #fbe9e7;
+
+  --font: system-ui, -apple-system, "Segoe UI", "Noto Sans Hebrew", "Arial Hebrew", Arial,
+    sans-serif;
+  --measure: 40rem;
+  --gap: 1.25rem;
+  --radius: 0.75rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151619;
+    --surface: #1e1f23;
+    --text: #e9e7e2;
+    --muted: #a5a5ad;
+    --line: #33343a;
+    --accent: #ff8a80;
+    --accent-soft: #3a2422;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 1.125rem;
+  line-height: 1.75;
+  overflow-wrap: break-word;
+}
+
+.wrap {
+  inline-size: 100%;
+  max-inline-size: var(--measure);
+  margin-inline: auto;
+  padding-inline: var(--gap);
+}
+
+/* Header and footer */
+
+.site-header {
+  border-block-end: 1px solid var(--line);
+  padding-block: 1.25rem 1rem;
+}
+
+.site-name {
+  color: var(--text);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.site-name:hover {
+  color: var(--accent);
+}
+
+.tagline {
+  margin-block: 0.25rem 0;
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+.site-footer {
+  margin-block-start: 3rem;
+  border-block-start: 1px solid var(--line);
+  padding-block: 1.5rem 2.5rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+/* Text */
+
+main {
+  padding-block: 1.5rem;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+h1 {
+  margin-block: 0 0.5rem;
+  font-size: 1.75rem;
+}
+
+h2 {
+  margin-block: 2rem 0.75rem;
+  font-size: 1.3rem;
+}
+
+p {
+  margin-block: 0 1rem;
+  text-align: start;
+}
+
+a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+bdi[dir="ltr"] {
+  unicode-bidi: isolate;
+}
+
+.intro {
+  font-size: 1.1875rem;
+}
+
+/* Lists of trips and posts */
+
+.cards {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cards a {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding-block: 0.875rem;
+  padding-inline: 1rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.cards a:hover {
+  border-color: var(--accent);
+}
+
+.cards .title {
+  display: block;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.meta {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+/* A post */
+
+.post-header {
+  margin-block-end: 1.5rem;
+}
+
+.post-body p {
+  white-space: pre-line;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 1.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tags a {
+  display: inline-block;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  padding-block: 0.125rem;
+  padding-inline: 0.75rem;
+  font-size: 0.9375rem;
+  text-decoration: none;
+}
+
+/* Photos: full width on a phone, two columns when there is room */
+
+.photos {
+  display: grid;
+  gap: 0.5rem;
+  margin-block: 1.5rem;
+  margin-inline: calc(var(--gap) * -1);
+  padding: 0;
+  list-style: none;
+}
+
+.photos img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  background: var(--line);
+}
+
+@media (min-width: 40rem) {
+  .photos {
+    grid-template-columns: repeat(2, 1fr);
+    margin-inline: 0;
+  }
+
+  .photos img {
+    border-radius: var(--radius);
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+  }
+}
+
+/* Previous / next: older post at the start side, newer at the end side */
+
+.post-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-start: 2.5rem;
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 1.25rem;
+}
+
+.post-nav a {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-block-size: 44px;
+  max-inline-size: 48%;
+  text-decoration: none;
+}
+
+.post-nav .next {
+  margin-inline-start: auto;
+  text-align: end;
+}
+
+.post-nav .label {
+  color: var(--muted);
+  font-size: 0.875rem;
+}

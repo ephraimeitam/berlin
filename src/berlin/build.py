@@ -1,34 +1,31 @@
 """Entry point: turn posts/ into a static site in _site/.
 
-For now this writes a placeholder page; the real pages arrive in M1 (docs/PLAN.md §7).
+For now this writes the home page and the static files; trip and post pages
+arrive in #9 (docs/PLAN.md §7).
 """
 
+import shutil
 from pathlib import Path
 
+from berlin.render import Page, home_content, render_page
+from berlin.site import SITE
+
 DEFAULT_OUTPUT = Path("_site")
-
-PLACEHOLDER = """<!DOCTYPE html>
-<html lang="he" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ברלין</title>
-</head>
-<body>
-<main>
-<h1>ברלין</h1>
-<p>האתר בבנייה.</p>
-</main>
-</body>
-</html>
-"""
+DEFAULT_SOURCE = Path()
 
 
-def build(output: Path = DEFAULT_OUTPUT) -> Path:
-    """Write the site into ``output`` and return the path of its home page."""
+def build(output: Path = DEFAULT_OUTPUT, source: Path = DEFAULT_SOURCE) -> Path:
+    """Write the site into ``output`` and return the path of its home page.
+
+    ``source`` is the folder holding ``templates/`` and ``static/``.
+    """
+    template = (source / "templates" / "page.html").read_text(encoding="utf-8")
     output.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(source / "static", output / "static", dirs_exist_ok=True)
+
     index = output / "index.html"
-    index.write_text(PLACEHOLDER, encoding="utf-8")
+    home = Page(content=home_content(SITE), depth=0)
+    index.write_text(render_page(template, home, SITE), encoding="utf-8")
     return index
 
 

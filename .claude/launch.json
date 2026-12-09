@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "berlin-serve",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "serve"],
+      "port": 8000
+    }
+  ]
+}

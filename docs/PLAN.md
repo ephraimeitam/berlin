@@ -29,6 +29,9 @@ A personal travel site that collects the posts I have written about my yearly tr
 | 8   | What is imported     | My own posts only. No comments, no other members' names or posts.                                              | Comments are other people's content                                                                       |
 | 9   | Repository           | `ephraimeitam/berlin`. Private while setting up; public when the first deploy happens (Pages on Free needs it) | Nothing goes public before I have reviewed it                                                             |
 | 10  | Workflow             | One issue per change, one branch and PR per issue, no direct pushes to `main`                                  | Same as my other projects                                                                                 |
+| 11  | Site name            | Working name "איך בין איין ברלינר", tagline "Ich bin ein Berliner, פעם בשנה" (`src/berlin/site.py`)       | A play on Kennedy's 1963 speech. Final choice still open (§10)                                           |
+| 12  | How I am named       | First name only, in the intro and the footer                                                                   | Decided 9 December 2026                                                                                   |
+| 13  | Font                 | The system's Hebrew font; nothing downloaded                                                                   | Fastest, no third-party requests (decided 9 December 2026)                                                |
 
 ## 4. Architecture
 
@@ -174,6 +177,7 @@ Adapted from the `wedding` project where they fit; each arrives with the issue t
 
 | Question                                     | Needed by |
 | -------------------------------------------- | --------- |
-| The site's name and the intro text on the home page | #8        |
-| How I want to be named on the site (full name, first name, none) | #8 |
 | Whether to keep each post's original Facebook date or the date of the visit | #11 |
+| Final site name: "איך בין איין ברלינר" or "Ich bin ein Berliner, פעם בשנה" | #12 |
+
+How I am named and the font were decided in #8 (§3, decisions 12–13). The intro text is a draft in `src/berlin/site.py`, to be edited freely.
