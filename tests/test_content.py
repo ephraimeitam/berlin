@@ -3,7 +3,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from berlin.content import Place, PostError, parse_post, read_post, read_posts
+from berlin.content import (
+    Place,
+    PostError,
+    internal_links,
+    parse_post,
+    read_post,
+    read_posts,
+)
 
 PATH = Path("posts/2023-05-14-tempelhof/post.txt")
 
@@ -144,6 +151,23 @@ class ParsePostErrorTest(unittest.TestCase):
             2,
         )
 
+    def test_bad_link_target(self) -> None:
+        self.assert_error(
+            "title: א\ndate: 2023-05-14\ntrip: 2023\n---\nשורה\nראו [כאן](www.example.de)\n",
+            "link target must be a web address, mailto: or <trip>/<slug>",
+            6,
+        )
+
+    def test_good_link_targets(self) -> None:
+        text = (
+            "title: א\ndate: 2023-05-14\ntrip: 2023\n---\n"
+            "[אתר](https://a.de/) [מייל](mailto:a@b.de) [פוסט](2024/haus-der-liebe)\n"
+        )
+
+        post = parse_post(text, PATH, slug="a")
+
+        self.assertEqual(len(post.paragraphs), 1)
+
     def test_empty_text(self) -> None:
         self.assert_error("title: א\ndate: 2023-05-14\ntrip: 2023\n---\n\n", "has no text", 5)
 
@@ -219,6 +243,29 @@ class ReadFolderTest(unittest.TestCase):
         posts = read_posts(self.root)
 
         self.assertEqual([p.slug for p in posts], ["tempelhof", "later"])
+
+    def test_read_posts_accepts_a_link_to_another_post(self) -> None:
+        self.make("2023-05-14-tempelhof")
+        self.make(
+            "2024-07-28-later",
+            "title: ב\ndate: 2024-07-28\ntrip: 2024\n---\nראו [טמפלהוף](2023/tempelhof).\n",
+        )
+
+        posts = read_posts(self.root)
+
+        self.assertEqual(internal_links(posts[1]), [("2023", "tempelhof")])
+
+    def test_read_posts_rejects_a_link_to_a_missing_post(self) -> None:
+        self.make(
+            "2024-07-28-later",
+            "title: ב\ndate: 2024-07-28\ntrip: 2024\n---\nראו [טמפלהוף](2023/tempelhof).\n",
+        )
+
+        with self.assertRaises(PostError) as caught:
+            read_posts(self.root)
+        self.assertIn(
+            "link to a post that does not exist: 2023/tempelhof", caught.exception.message
+        )
 
     def test_read_posts_rejects_a_repeated_slug_in_one_trip(self) -> None:
         self.make("2023-05-14-tempelhof")

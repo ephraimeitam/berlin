@@ -60,6 +60,12 @@ class IsolateLatinTest(unittest.TestCase):
             '<bdi dir="ltr">Ich bin ein Berliner</bdi>, פעם בשנה',
         )
 
+    def test_keeps_german_letters_in_the_run(self) -> None:
+        self.assertEqual(
+            isolate_latin("ברחוב auguststraße 14 ליד Hackesche Höfe."),
+            'ברחוב <bdi dir="ltr">auguststraße 14</bdi> ליד <bdi dir="ltr">Hackesche Höfe</bdi>.',
+        )
+
     def test_leaves_hebrew_alone(self) -> None:
         self.assertEqual(isolate_latin("פעם בשנה"), "פעם בשנה")
 
@@ -110,6 +116,31 @@ class FormatTextTest(unittest.TestCase):
         self.assertIn("&lt;", html)
         self.assertIn('href="https://example.de/?a=1&amp;b=2"', html)
         self.assertNotIn('2"x', html)
+
+    def test_labelled_web_link_keeps_its_hebrew_label(self) -> None:
+        self.assertEqual(
+            format_text("[לאתר האוסף](https://www.sammlung-boros.de/)."),
+            '<a href="https://www.sammlung-boros.de/" rel="noopener">לאתר האוסף</a>.',
+        )
+
+    def test_labelled_link_to_another_post_is_relative(self) -> None:
+        self.assertEqual(
+            format_text("([לפוסט](2024/haus-der-liebe))"),
+            '(<a href="../../2024/haus-der-liebe/">לפוסט</a>)',
+        )
+
+    def test_labelled_mailto_link(self) -> None:
+        self.assertEqual(
+            format_text("[כתבו לנו](mailto:info@kaj-berlin.de)"),
+            '<a href="mailto:info@kaj-berlin.de">כתבו לנו</a>',
+        )
+
+    def test_label_is_escaped(self) -> None:
+        html = format_text("[<b>](https://a.de/?x=1&y=2)")
+
+        self.assertIn('href="https://a.de/?x=1&amp;y=2"', html)
+        self.assertIn("&lt;", html)
+        self.assertNotIn("<b>", html)
 
     def test_isolates_latin_outside_links(self) -> None:
         self.assertEqual(
