@@ -31,5 +31,6 @@ A static site of my Berlin travel posts, originally written in a Facebook group.
 - One issue per change, one branch per issue: `feature/<desc>`, `fix/issue-<n>`, `chore/<desc>`, `docs/<desc>`.
 - Commits: `[TYPE] Short description`, with `Fixes #<n>` in the body.
 - `main` is not protected on GitHub (private repo on the Free plan). The pre-push hook in `.githooks/` blocks direct pushes; enable it once per clone with `git config core.hooksPath .githooks`. Do not bypass it.
+- Run `/verify` before opening or updating a PR: it runs the same gates as CI (`.github/workflows/ci.yml`).
 - Do not merge a PR before its checks are green and I have approved it.
 - When a decision changes, update `docs/PLAN.md` in the same PR.

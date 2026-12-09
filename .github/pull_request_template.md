@@ -10,7 +10,7 @@ Phone and desktop width.
 
 ## Checklist
 
-- [ ] Checks pass locally (`/verify`, once it exists)
+- [ ] Checks pass locally (`/verify`) and in CI
 - [ ] Pages checked in RTL at phone and desktop width, light and dark
 - [ ] No other group members' names or content
 - [ ] `docs/PLAN.md` updated if a decision changed
