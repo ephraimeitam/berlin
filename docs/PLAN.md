@@ -13,7 +13,7 @@ A personal travel site that collects the posts I have written about my yearly tr
 
 ## 2. Scale
 
-Fewer than 20 posts today, a few more each year. The design should stay comfortable at around 100 posts. Photos are the bulk of the size.
+15 posts today (2022–2026), a few more each year. The design should stay comfortable at around 100 posts. Photos are the bulk of the size.
 
 ## 3. Decisions
 
@@ -83,11 +83,16 @@ places: Tempelhofer Feld | 52.4730, 13.4039
 
 ## 6. Getting the posts out of Facebook
 
-1. Request the export: Facebook → Settings → Accounts Center → Your information and permissions → Download your information → JSON, only "Groups" activity. It can take from minutes to days.
-2. An importer reads the export and writes one `posts/<date>-<slug>/` folder per post in the Berlin group, with its photos. Facebook's JSON stores Hebrew as mis-encoded Latin-1; the importer fixes that.
-3. I review each imported post before it is merged: title, tags, and anything that only makes sense inside the group ("as someone asked here").
+Collected through the browser, signed in to my account, reading only:
 
-The raw export never enters the repository (`facebook-export/` is git-ignored).
+1. My Facebook activity log, filtered to group posts, lists every post I wrote in a group. The Berlin ones are picked from it.
+2. Each post is opened on its own page and its full text, date and photo count are saved to `facebook-export/posts/` (git-ignored), one text file per post.
+3. Photos are downloaded only after I approve the list.
+4. I review each post before it becomes a `posts/<date>-<slug>/` folder: title, tags, and anything that only makes sense inside the group ("link in the comments").
+
+Found on 9 December 2026: 15 posts from 2022 to 2026 (13 in "ברלין למטיילים - Berlin for Travelers", one each in two other Berlin groups), 67 photos. The Facebook data export ("Download your information") remains a fallback if full-resolution photos are needed.
+
+The raw material never enters the repository (`facebook-export/` is git-ignored).
 
 ## 7. Roadmap
 
@@ -121,7 +126,7 @@ Each row is one issue and one PR. Numbers are the roadmap order, not GitHub issu
 
 | #   | Issue                                                                       | Area    |
 | --- | --------------------------------------------------------------------------- | ------- |
-| 11  | Facebook export importer, with tests on a small fake export                 | content |
+| 11  | Convert the collected posts in `facebook-export/` into post folders, with photos | content |
 | 12  | Import every post; review and edit them together (one PR per trip)          | content |
 | 13  | `add-post` skill: turn pasted text and photos into a post folder and a PR   | docs    |
 
