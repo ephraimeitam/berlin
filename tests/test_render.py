@@ -2,12 +2,14 @@ import datetime
 import unittest
 
 from berlin.content import Post
+from berlin.images import Photo, Size
 from berlin.render import (
     Page,
     format_text,
     group_trips,
     hebrew_date,
     isolate_latin,
+    photo_list,
     post_content,
     render_page,
     root,
@@ -175,6 +177,44 @@ class PostContentTest(unittest.TestCase):
 
         self.assertIn("&lt;", html)
         self.assertNotIn("<script", html)
+
+
+class PhotoListTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.photos = [
+            Photo((Size("01-800.jpg", 800, 600), Size("01-1600.jpg", 1600, 1200))),
+            Photo((Size("02-600.jpg", 600, 800),)),
+        ]
+
+    def test_srcset_sizes_and_dimensions(self) -> None:
+        html = photo_list(self.photos)
+
+        self.assertIn('srcset="01-800.jpg 800w, 01-1600.jpg 1600w"', html)
+        self.assertIn('sizes="(min-width: 40rem) 20rem, 100vw"', html)
+        self.assertIn('src="01-800.jpg"', html)
+        self.assertIn('width="800" height="600"', html)
+        self.assertIn('srcset="02-600.jpg 600w"', html)
+
+    def test_tapping_opens_the_largest_size(self) -> None:
+        html = photo_list(self.photos)
+
+        self.assertIn('<a href="01-1600.jpg">', html)
+        self.assertIn('<a href="02-600.jpg">', html)
+
+    def test_only_photos_after_the_first_load_lazily(self) -> None:
+        first, second = photo_list(self.photos).split("</li>")[:2]
+
+        self.assertNotIn("loading=", first)
+        self.assertIn('loading="lazy"', second)
+
+    def test_every_photo_has_alt_text(self) -> None:
+        html = photo_list(self.photos)
+
+        self.assertIn('alt="תמונה 1 מתוך 2"', html)
+        self.assertIn('alt="תמונה 2 מתוך 2"', html)
+
+    def test_post_without_photos_has_no_photo_list(self) -> None:
+        self.assertNotIn("photos", post_content(make_post("a", "2024-07-28"), None, None))
 
 
 class SitePagesTest(unittest.TestCase):
