@@ -2,33 +2,40 @@ import datetime
 import json
 import re
 import unittest
+import xml.etree.ElementTree as ET
 
 from berlin.content import Place, Post
 from berlin.images import Photo, Size
 from berlin.render import (
     Page,
+    feed_xml,
     format_text,
     group_tags,
     group_trips,
     hebrew_date,
     isolate_latin,
     map_content,
+    opening,
     photo_list,
     post_content,
     render_page,
     root,
     site_pages,
+    sitemap_xml,
+    summary,
 )
 from berlin.site import Site
 
 TEMPLATE = (
-    '<title>$title</title>$head<a href="$root">$site_name</a><p>$tagline</p>$content<p>$author</p>'
+    "<title>$title</title>$meta$head"
+    '<a href="$root">$site_name</a><p>$tagline</p>$content<p>$author</p>'
 )
 SITE = Site(
     name="אתר",
     tagline="Ich bin ein Berliner, פעם בשנה",
     author="אפרים",
     intro=("שלום",),
+    url="https://example.org/berlin/",
     tags={"פארקים": "parks", "שכונות": "neighbourhoods"},
 )
 
@@ -462,13 +469,117 @@ class RenderPageTest(unittest.TestCase):
         self.assertIn('href="../../"', html)
 
     def test_escapes_text_but_not_content(self) -> None:
-        site = Site(name="A & B", tagline="", author="<x>", intro=())
+        site = Site(name="A & B", tagline="", author="<x>", intro=(), url="https://a.b/")
 
         html = render_page(TEMPLATE, Page("index.html", "<em>ok</em>", depth=0, title="<i>"), site)
 
         self.assertIn("<title>&lt;i&gt; · A &amp; B</title>", html)
         self.assertIn("<p>&lt;x&gt;</p>", html)
         self.assertIn("<em>ok</em>", html)
+
+
+class DescriptionTest(unittest.TestCase):
+    def test_short_text_is_kept_as_plain_text(self) -> None:
+        self.assertEqual(summary("ראו [לאתר](https://x.de/)  עכשיו\nכאן"), "ראו לאתר עכשיו כאן")
+
+    def test_long_text_is_cut_at_a_word(self) -> None:
+        text = summary("מילה " * 50, length=20)
+
+        self.assertEqual(text, "מילה מילה מילה מילה…")
+
+    def test_opening_runs_across_paragraphs(self) -> None:
+        post = make_post("a", "2024-07-28", paragraphs=("קצר.", "עוד משפט."))
+
+        self.assertEqual(opening(post), "קצר. עוד משפט.")
+
+
+class MetaTagsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        photo = Photo((Size("01-800.jpg", 800, 600), Size("01-1600.jpg", 1600, 1200)))
+        self.with_photo = make_post(
+            "a", "2024-07-28", title="עם & תמונה", paragraphs=("טקסט <ראשון>",)
+        )
+        self.without = make_post("b", "2024-07-29", title="בלי")
+        self.pages = {
+            page.path: page
+            for page in site_pages(SITE, [self.with_photo, self.without], {("2024", "a"): (photo,)})
+        }
+
+    def html(self, path: str) -> str:
+        return render_page(TEMPLATE, self.pages[path], SITE)
+
+    def test_post_with_a_photo(self) -> None:
+        html = self.html("2024/a/index.html")
+
+        self.assertIn('<meta name="description" content="טקסט &lt;ראשון&gt;">', html)
+        self.assertIn('<meta property="og:type" content="article">', html)
+        self.assertIn('<meta property="og:title" content="עם &amp; תמונה">', html)
+        self.assertIn('<meta property="og:url" content="https://example.org/berlin/2024/a/">', html)
+        self.assertIn('<link rel="canonical" href="https://example.org/berlin/2024/a/">', html)
+        self.assertIn('<meta property="og:locale" content="he_IL">', html)
+        self.assertIn(
+            '<meta property="og:image" content="https://example.org/berlin/2024/a/01-1600.jpg">',
+            html,
+        )
+        self.assertIn('<meta property="og:image:width" content="1600">', html)
+        self.assertIn('href="../../feed.xml"', html)
+
+    def test_post_without_photos_has_no_image(self) -> None:
+        html = self.html("2024/b/index.html")
+
+        self.assertNotIn("og:image", html)
+        self.assertNotIn("twitter:card", html)
+
+    def test_every_page_has_a_description_and_its_own_address(self) -> None:
+        for path, page in self.pages.items():
+            with self.subTest(page=path):
+                self.assertTrue(page.description)
+                html = self.html(path)
+                url = "https://example.org/berlin/" + path.removesuffix("index.html")
+                self.assertIn(f'<meta property="og:url" content="{url}">', html)
+        self.assertIn('<meta property="og:type" content="website">', self.html("index.html"))
+        self.assertIn('href="./feed.xml"', self.html("index.html"))
+
+
+class FeedAndSitemapTest(unittest.TestCase):
+    def test_feed_lists_every_post_newest_first(self) -> None:
+        posts = [
+            make_post("old", "2023-05-14", title="ישן & טוב", paragraphs=("פתיחה <ישנה>",)),
+            make_post("new", "2024-07-28", title="חדש"),
+        ]
+
+        channel = ET.fromstring(feed_xml(SITE, posts)).find("channel")
+        assert channel is not None
+        items = channel.findall("item")
+
+        self.assertEqual(channel.findtext("link"), "https://example.org/berlin/")
+        self.assertEqual(channel.findtext("language"), "he")
+        self.assertEqual([i.findtext("title") for i in items], ["חדש", "ישן & טוב"])
+        self.assertEqual(items[1].findtext("link"), "https://example.org/berlin/2023/old/")
+        self.assertEqual(items[1].findtext("pubDate"), "Sun, 14 May 2023 00:00:00 +0000")
+        self.assertEqual(items[1].findtext("description"), "פתיחה <ישנה>")
+
+    def test_feed_without_posts_is_valid(self) -> None:
+        channel = ET.fromstring(feed_xml(SITE, [])).find("channel")
+        assert channel is not None
+
+        self.assertEqual(channel.findall("item"), [])
+
+    def test_sitemap_lists_every_page(self) -> None:
+        pages = site_pages(SITE, [make_post("a", "2024-07-28")])
+
+        root_element = ET.fromstring(sitemap_xml(SITE, pages))
+        namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+        urls = [loc.text for loc in root_element.iter(f"{namespace}loc")]
+
+        self.assertEqual(
+            urls,
+            [
+                "https://example.org/berlin/",
+                "https://example.org/berlin/2024/",
+                "https://example.org/berlin/2024/a/",
+            ],
+        )
 
 
 if __name__ == "__main__":

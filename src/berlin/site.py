@@ -9,13 +9,16 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class Site:
-    """``tags`` maps every tag a post may use (Hebrew, as readers see it) to the
-    Latin name in its page's address, ``tags/<name>/``."""
+    """``url`` is the site's full address, ending in a slash; link previews, the feed
+    and the sitemap need absolute addresses. ``tags`` maps every tag a post may use
+    (Hebrew, as readers see it) to the Latin name in its page's address,
+    ``tags/<name>/``."""
 
     name: str
     tagline: str
     author: str
     intro: tuple[str, ...]
+    url: str
     tags: Mapping[str, str] = field(default_factory=dict)
 
 
@@ -28,6 +31,7 @@ SITE = Site(
         "בשנים האחרונות כתבתי על הנסיעות פוסטים בקבוצת מטיילים בפייסבוק: "
         "שכונות, מוזיאונים, אוכל ומקומות שלא מוצאים במדריכים. כאן הם מסודרים לפי נסיעה.",
     ),
+    url="https://ephraimeitam.github.io/berlin/",
     # A new tag needs a line here, or the build stops (docs/PLAN.md §5).
     tags={
         "אגמים": "lakes",
