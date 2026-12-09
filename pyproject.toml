@@ -1,0 +1,38 @@
+[project]
+name = "berlin"
+version = "0.1.0"
+description = "My Berlin travel posts as a static site"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["pillow>=11"]
+
+[project.scripts]
+build = "berlin.build:main"
+serve = "berlin.serve:main"
+
+[dependency-groups]
+dev = ["ruff>=0.8", "mypy>=1.13"]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+  "E",   # pycodestyle errors
+  "W",   # pycodestyle warnings
+  "F",   # pyflakes
+  "I",   # import order
+  "UP",  # newer syntax
+  "B",   # likely bugs
+  "SIM", # simpler code
+  "PTH", # pathlib over os.path
+]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
