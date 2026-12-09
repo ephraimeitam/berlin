@@ -72,7 +72,7 @@ _site/                      build output (git-ignored)
 title: שדה התעופה טמפלהוף ביום ראשון
 date: 2023-05-14
 trip: 2023
-tags: parks, neighbourhoods
+tags: פארקים, שכונות
 places: Tempelhofer Feld | 52.4730, 13.4039
 ---
 הטקסט של הפוסט, כמו שהוא בפייסבוק.
@@ -81,7 +81,10 @@ places: Tempelhofer Feld | 52.4730, 13.4039
 ```
 
 - `title`, `date` and `trip` are required. `tags` and `places` are optional; `places` may repeat.
-- Links in the text become clickable. No other markup.
+- `date` is the day the post was published on Facebook; `trip` is the year of the trip it belongs to (decided in #11).
+- Tags are in Hebrew, since readers see them.
+- Web and email addresses in the text become links by themselves. `[label](target)` makes a link with its own label; the target is a web address, a `mailto:` address, or another post as `<trip>/<slug>` (e.g. `2024/haus-der-liebe`), checked at build time. No other markup. (Labelled links were added in #11: "link in the comments" reads better as a Hebrew label than as a bare address, and one post links to another.)
+- Each line of a Facebook post is a paragraph, so converted posts get a blank line between lines.
 - The folder name gives the URL slug (`tempelhof`); the date prefix keeps folders in order.
 - Photos are every image in the folder, in file-name order, resized at build time to 1600px and 800px wide with `srcset` and lazy loading.
 
@@ -168,7 +171,8 @@ Adapted from the `wedding` project where they fit; each arrives with the issue t
 ## 9. Privacy
 
 - No names of other group members, in posts, commits, issues or PRs.
-- Third parties named in my own posts (such as the tour guide I recommend) are not named on the site either (decided 9 December 2026).
+- Private third parties named in my own posts (such as the tour guide I recommend) are not named on the site either (decided 9 December 2026). Public figures stay: historical people, the makers of public works, and people places are named after (decided in #11).
+- Lines that only made sense on Facebook at the time (an invitation to meet "in the next two weeks", hashtags) are removed; hashtags become tags (decided in #11).
 - Photos are kept as they are; no per-photo review for people in them (decided 9 December 2026).
 - Links I left in the comments ("link in the comments") are moved into the post text, since the site has no comments (decided 9 December 2026).
 - Photo metadata (GPS, camera) is stripped when images are resized.
@@ -178,7 +182,6 @@ Adapted from the `wedding` project where they fit; each arrives with the issue t
 
 | Question                                     | Needed by |
 | -------------------------------------------- | --------- |
-| Whether to keep each post's original Facebook date or the date of the visit | #11 |
 | Final site name: "איך בין איין ברלינר" or "Ich bin ein Berliner, פעם בשנה" | #12 |
 
 How I am named and the font were decided in #8 (§3, decisions 12–13). The intro text is a draft in `src/berlin/site.py`, to be edited freely.

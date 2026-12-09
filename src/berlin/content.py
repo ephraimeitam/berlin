@@ -5,6 +5,10 @@ The format is described in docs/PLAN.md §5:
     posts/<yyyy-mm-dd>-<slug>/
         post.txt     header lines, a "---" line, then the text
         01.jpg ...   photos, shown in file-name order
+
+In the text, web and email addresses become links by themselves, and
+[label](target) makes a link with its own label. The target is a web address,
+a mailto: address, or another post as <trip>/<slug>, e.g. 2024/haus-der-liebe.
 """
 
 import datetime
@@ -24,6 +28,9 @@ FOLDER_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*)$")
 TRIP = re.compile(r"^\d{4}$")
 PLACE = re.compile(r"^(?P<name>[^|]+)\|\s*(?P<lat>-?\d+(?:\.\d+)?)\s*,\s*(?P<lon>-?\d+(?:\.\d+)?)$")
 BLANK_LINES = re.compile(r"\n\s*\n")
+LABELLED_LINK = re.compile(r"\[(?P<label>[^\]\n]+)\]\((?P<target>[^)\s]*)\)")
+INTERNAL_TARGET = re.compile(r"^(?P<trip>\d{4})/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)$")
+EXTERNAL_TARGET = re.compile(r"^(?:https?://\S+|mailto:\S+@\S+)$")
 
 
 class PostError(Exception):
@@ -81,7 +88,24 @@ def read_posts(root: Path) -> list[Post]:
                 f"trip {post.trip} already has a post with the slug '{post.slug}' ({seen[key]})",
             )
         seen[key] = folder
+    for folder, post in zip(folders, posts, strict=True):
+        for trip, slug in internal_links(post):
+            if (trip, slug) not in seen:
+                raise PostError(
+                    folder / POST_FILE, f"link to a post that does not exist: {trip}/{slug}"
+                )
     return sorted(posts, key=lambda p: (p.date, p.slug))
+
+
+def internal_links(post: Post) -> list[tuple[str, str]]:
+    """The (trip, slug) of every other post this post links to."""
+    found = []
+    for paragraph in post.paragraphs:
+        for match in LABELLED_LINK.finditer(paragraph):
+            internal = INTERNAL_TARGET.match(match["target"])
+            if internal:
+                found.append((internal["trip"], internal["slug"]))
+    return found
 
 
 def read_post(folder: Path) -> Post:
@@ -121,6 +145,16 @@ def parse_post(text: str, path: Path, slug: str, photos: tuple[Path, ...] = ()) 
     tags_entry = header.one("tags")
     tags = tuple(t.strip() for t in tags_entry[1].split(",") if t.strip()) if tags_entry else ()
     places = tuple(_place(value, path, line) for line, value in header.all("places"))
+
+    for index in range(body_start, len(lines)):
+        for match in LABELLED_LINK.finditer(lines[index]):
+            target = match["target"]
+            if not (INTERNAL_TARGET.match(target) or EXTERNAL_TARGET.match(target)):
+                raise PostError(
+                    path,
+                    f"link target must be a web address, mailto: or <trip>/<slug>, got '{target}'",
+                    index + 1,
+                )
 
     body = "\n".join(line.rstrip() for line in lines[body_start:]).strip()
     if not body:

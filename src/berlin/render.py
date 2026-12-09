@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from html import escape
 from string import Template
 
-from berlin.content import Post
+from berlin.content import INTERNAL_TARGET, LABELLED_LINK, Post
 from berlin.images import Photo
 from berlin.site import Site
 
@@ -34,14 +34,17 @@ HEBREW_MONTHS = (
     "דצמבר",
 )
 
-# Runs of Latin letters and digits inside Hebrew text, such as "Ich bin ein Berliner".
-LATIN_RUN = re.compile(r"[A-Za-z][A-Za-z0-9 ,.'’-]*[A-Za-z0-9]|[A-Za-z]")
+# Runs of Latin letters and digits inside Hebrew text, such as "Ich bin ein Berliner"
+# or "auguststraße 14". Latin letters include accented ones (U+00C0-U+024F, without
+# the multiplication and division signs).
+LATIN = r"A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f"
+LATIN_RUN = re.compile(f"[{LATIN}][{LATIN}0-9 ,.'’-]*[{LATIN}0-9]|[{LATIN}]")
 
 # Web addresses end at whitespace, quotes, angle brackets or Hebrew letters;
 # trailing punctuation belongs to the sentence, not the address.
 URL = r"https?://[^\s<>\"'֐-׿]+"
 EMAIL = r"[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"
-LINK = re.compile(f"(?P<url>{URL})|(?P<email>{EMAIL})")
+LINK = re.compile(f"(?P<labelled>{LABELLED_LINK.pattern})|(?P<url>{URL})|(?P<email>{EMAIL})")
 TRAILING = ".,;:!?"
 
 
@@ -97,18 +100,25 @@ def isolate_latin(text: str) -> str:
     return "".join(parts)
 
 
-def format_text(text: str) -> str:
-    """Escape post text, make web and email addresses clickable, isolate Latin runs.
+def format_text(text: str, site_root: str = "../../") -> str:
+    """Escape post text, make links clickable, isolate Latin runs.
 
-    Links get ``dir="ltr"`` so an address reads left to right inside Hebrew.
+    Bare web and email addresses get ``dir="ltr"`` so they read left to right
+    inside Hebrew. ``[label](target)`` links keep the label's direction; a
+    ``<trip>/<slug>`` target links to that post from ``site_root``.
     """
     parts: list[str] = []
     end = 0
     for match in LINK.finditer(text):
+        start = match.start()
+        if match.group("labelled"):
+            parts.append(isolate_latin(text[end:start]))
+            parts.append(_labelled_link(match["label"], match["target"], site_root))
+            end = match.end()
+            continue
         address = _trim(match.group(0))
         if not address:
             continue
-        start = match.start()
         parts.append(isolate_latin(text[end:start]))
         if match.group("email"):
             href = f"mailto:{address}"
@@ -120,6 +130,15 @@ def format_text(text: str) -> str:
         end = start + len(address)
     parts.append(isolate_latin(text[end:]))
     return "".join(parts)
+
+
+def _labelled_link(label: str, target: str, site_root: str) -> str:
+    internal = INTERNAL_TARGET.match(target)
+    if internal:
+        href = f"{site_root}{internal['trip']}/{internal['slug']}/"
+        return f'<a href="{escape(href)}">{isolate_latin(label)}</a>'
+    rel = ' rel="noopener"' if target.startswith(("http://", "https://")) else ""
+    return f'<a href="{escape(target)}"{rel}>{isolate_latin(label)}</a>'
 
 
 def _trim(address: str) -> str:
