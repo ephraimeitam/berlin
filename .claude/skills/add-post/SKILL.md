@@ -24,7 +24,7 @@ Show the user, in Hebrew where the reader will see it:
 - **Title**: short, Hebrew, says what the place or tip is. Facebook posts have none; write one from the text.
 - **Slug**: lower-case Latin letters, digits and hyphens, from the place's own name where there is one (`boros`, `haus-der-liebe`, `kw-fotografiska`). Must not repeat a slug already used in that trip.
 - **Trip** and **date**.
-- **Tags**: 2–4 Hebrew tags. Reuse tags already on the site before inventing new ones: `grep -h '^tags:' posts/*/post.txt`.
+- **Tags**: 2–4 Hebrew tags. Reuse tags already on the site before inventing new ones: they are the keys of `tags` in `src/berlin/site.py`. A new tag also needs a Latin address name there (`"אגמים": "lakes"`): propose it with the tag.
 - **Every change** you intend to make to the text (step 3), each with its reason.
 
 Write nothing until the user approves. Change what they correct.
@@ -58,6 +58,8 @@ tags: <tag>, <tag>
 ```
 
 `places:` is optional; add one only with coordinates you have checked, never from memory.
+
+For an approved new tag, add its line to `tags` in `src/berlin/site.py`; the build stops on a tag that is not there.
 
 Copy photos with `cp` as `01.jpg`, `02.jpg`, … Do not resize them; the build does. Never add a photo the user has not given or approved.
 

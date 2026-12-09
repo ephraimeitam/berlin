@@ -6,6 +6,7 @@ from berlin.images import Photo, Size
 from berlin.render import (
     Page,
     format_text,
+    group_tags,
     group_trips,
     hebrew_date,
     isolate_latin,
@@ -20,7 +21,13 @@ from berlin.site import Site
 TEMPLATE = (
     '<title>$title</title><a href="$root">$site_name</a><p>$tagline</p>$content<p>$author</p>'
 )
-SITE = Site(name="אתר", tagline="Ich bin ein Berliner, פעם בשנה", author="אפרים", intro=("שלום",))
+SITE = Site(
+    name="אתר",
+    tagline="Ich bin ein Berliner, פעם בשנה",
+    author="אפרים",
+    intro=("שלום",),
+    tags={"פארקים": "parks", "שכונות": "neighbourhoods"},
+)
 
 
 def make_post(
@@ -181,16 +188,17 @@ class PostContentTest(unittest.TestCase):
             "2024-07-28",
             title="טמפלהוף",
             paragraphs=("אחת\nשורה", "שתיים"),
-            tags=("parks",),
+            tags=("פארקים",),
         )
 
-        html = post_content(post, None, None)
+        html = post_content(post, None, None, tag_names=SITE.tags)
 
         self.assertIn("<h1>טמפלהוף</h1>", html)
         self.assertIn('<time datetime="2024-07-28">28 ביולי 2024</time>', html)
         self.assertIn('<a href="../">ברלין 2024</a>', html)
         self.assertIn("<p>אחת\nשורה</p>\n<p>שתיים</p>", html)
-        self.assertIn("<span>parks</span>", html)
+        self.assertIn('<ul class="tags" aria-label="נושאים">', html)
+        self.assertIn('<li><a href="../../tags/parks/">פארקים</a></li>', html)
         self.assertNotIn("post-nav", html)
 
     def test_previous_and_next_link_to_sibling_folders(self) -> None:
@@ -248,11 +256,22 @@ class PhotoListTest(unittest.TestCase):
         self.assertNotIn("photos", post_content(make_post("a", "2024-07-28"), None, None))
 
 
+class GroupTagsTest(unittest.TestCase):
+    def test_tags_in_name_order_posts_newest_first(self) -> None:
+        old = make_post("old", "2023-05-14", tags=("שכונות", "אגמים"))
+        new = make_post("new", "2024-07-28", tags=("אגמים",))
+
+        tags = group_tags([old, new])
+
+        self.assertEqual(list(tags), ["אגמים", "שכונות"])
+        self.assertEqual(tags["אגמים"], (new, old))
+
+
 class SitePagesTest(unittest.TestCase):
     def setUp(self) -> None:
         self.posts = [
-            make_post("old", "2023-05-14", title="ישן"),
-            make_post("a", "2024-07-28", title="ראשון"),
+            make_post("old", "2023-05-14", title="ישן", tags=("שכונות", "פארקים")),
+            make_post("a", "2024-07-28", title="ראשון", tags=("פארקים",)),
             make_post("b", "2024-07-30", title="שני"),
         ]
         self.pages = {page.path: page for page in site_pages(SITE, self.posts)}
@@ -267,6 +286,9 @@ class SitePagesTest(unittest.TestCase):
                 "2024/b/index.html",
                 "2024/index.html",
                 "index.html",
+                "tags/index.html",
+                "tags/neighbourhoods/index.html",
+                "tags/parks/index.html",
             ],
         )
 
@@ -291,6 +313,37 @@ class SitePagesTest(unittest.TestCase):
     def test_previous_and_next_stay_within_the_trip(self) -> None:
         self.assertNotIn("post-nav", self.pages["2023/old/index.html"].content)
         self.assertIn('href="../b/"', self.pages["2024/a/index.html"].content)
+
+    def test_tag_page_lists_its_posts_newest_first_across_trips(self) -> None:
+        page = self.pages["tags/parks/index.html"]
+        parks = page.content
+
+        self.assertEqual(page.title, "פארקים")
+        self.assertIn("<h1>פארקים</h1>", parks)
+        self.assertIn("2 פוסטים", parks)
+        self.assertLess(parks.index('href="../../2024/a/"'), parks.index('href="../../2023/old/"'))
+        self.assertNotIn("2024/b/", parks)
+        self.assertIn('<a href="../">כל הנושאים</a>', parks)
+
+    def test_tag_index_lists_every_tag_with_its_count(self) -> None:
+        index = self.pages["tags/index.html"].content
+
+        self.assertIn("2 נושאים", index)
+        self.assertIn('href="parks/"', index)
+        self.assertIn('href="neighbourhoods/"', index)
+        self.assertIn("פוסט אחד", index)
+
+    def test_home_links_to_the_tags(self) -> None:
+        home = self.pages["index.html"].content
+
+        self.assertIn('<a href="tags/parks/">פארקים</a>', home)
+        self.assertIn('href="tags/"', home)
+
+    def test_no_tag_pages_without_tags(self) -> None:
+        pages = site_pages(SITE, [make_post("a", "2024-07-28")])
+
+        self.assertFalse(any(page.path.startswith("tags/") for page in pages))
+        self.assertNotIn("tags/", pages[0].content)
 
     def test_home_without_posts_has_only_the_intro(self) -> None:
         (home,) = site_pages(SITE, [])

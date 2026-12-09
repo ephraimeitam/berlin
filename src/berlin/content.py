@@ -13,6 +13,7 @@ a mailto: address, or another post as <trip>/<slug>, e.g. 2024/haus-der-liebe.
 
 import datetime
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -75,10 +76,13 @@ class _Header:
         return self.values.get(key, [])
 
 
-def read_posts(root: Path) -> list[Post]:
-    """Read every post folder under ``root``, oldest first."""
+def read_posts(root: Path, known_tags: Collection[str] | None = None) -> list[Post]:
+    """Read every post folder under ``root``, oldest first.
+
+    With ``known_tags``, a post using any other tag is an error.
+    """
     folders = sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith("."))
-    posts = [read_post(folder) for folder in folders]
+    posts = [read_post(folder, known_tags) for folder in folders]
     seen: dict[tuple[str, str], Path] = {}
     for folder, post in zip(folders, posts, strict=True):
         key = (post.trip, post.slug)
@@ -108,7 +112,7 @@ def internal_links(post: Post) -> list[tuple[str, str]]:
     return found
 
 
-def read_post(folder: Path) -> Post:
+def read_post(folder: Path, known_tags: Collection[str] | None = None) -> Post:
     """Read one post folder."""
     path = folder / POST_FILE
     match = FOLDER_NAME.match(folder.name)
@@ -124,11 +128,22 @@ def read_post(folder: Path) -> Post:
         text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError as error:
         raise PostError(path, f"not UTF-8 text ({error.reason})") from error
-    return parse_post(text, path, slug=match.group(2), photos=_photos(folder))
+    return parse_post(
+        text, path, slug=match.group(2), photos=_photos(folder), known_tags=known_tags
+    )
 
 
-def parse_post(text: str, path: Path, slug: str, photos: tuple[Path, ...] = ()) -> Post:
-    """Parse the contents of a post.txt. ``path`` is used only in error messages."""
+def parse_post(
+    text: str,
+    path: Path,
+    slug: str,
+    photos: tuple[Path, ...] = (),
+    known_tags: Collection[str] | None = None,
+) -> Post:
+    """Parse the contents of a post.txt. ``path`` is used only in error messages.
+
+    With ``known_tags``, a tag outside it is an error.
+    """
     lines = text.removeprefix("﻿").splitlines()
     header, body_start = _read_header(lines, path)
 
@@ -144,6 +159,15 @@ def parse_post(text: str, path: Path, slug: str, photos: tuple[Path, ...] = ()) 
 
     tags_entry = header.one("tags")
     tags = tuple(t.strip() for t in tags_entry[1].split(",") if t.strip()) if tags_entry else ()
+    if tags_entry and known_tags is not None:
+        for tag in tags:
+            if tag not in known_tags:
+                raise PostError(
+                    path,
+                    f"unknown tag '{tag}': add it with its address name to the tags "
+                    "in src/berlin/site.py",
+                    tags_entry[0],
+                )
     places = tuple(_place(value, path, line) for line, value in header.all("places"))
 
     for index in range(body_start, len(lines)):

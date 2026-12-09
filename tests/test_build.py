@@ -10,18 +10,25 @@ from PIL import Image
 
 from berlin.build import build
 from berlin.content import PostError
+from berlin.site import Site
 
 ROOT = Path(__file__).resolve().parent.parent
 
 POSTS = {
     "2023-05-14-tempelhof": (
-        "title: טמפלהוף\ndate: 2023-05-14\ntrip: 2023\ntags: parks\n---\n"
+        "title: טמפלהוף\ndate: 2023-05-14\ntrip: 2023\ntags: פארקים, אמנות\n---\n"
         "הלכנו ל-Tempelhofer Feld. אתר: https://www.thf-berlin.de/\n\n"
         "מחיר: 3 < 5 & זול.\n"
     ),
-    "2024-07-28-haus-der-liebe": ("title: בית האהבה\ndate: 2024-07-28\ntrip: 2024\n---\nתערוכה.\n"),
+    "2024-07-28-haus-der-liebe": (
+        "title: בית האהבה\ndate: 2024-07-28\ntrip: 2024\ntags: אמנות\n---\nתערוכה.\n"
+    ),
     "2024-07-30-boros": ("title: <b>בורוס</b>\ndate: 2024-07-30\ntrip: 2024\n---\nבונקר.\n"),
 }
+
+SITE = Site(
+    name="אתר", tagline="", author="אפרים", intro=(), tags={"פארקים": "parks", "אמנות": "art"}
+)
 
 
 class BuildTest(unittest.TestCase):
@@ -49,7 +56,7 @@ class BuildTest(unittest.TestCase):
         }
 
     def test_writes_home_trip_and_post_pages(self) -> None:
-        index = build(self.output, self.source)
+        index = build(self.output, self.source, SITE)
 
         self.assertEqual(index, self.output / "index.html")
         self.assertEqual(
@@ -61,11 +68,14 @@ class BuildTest(unittest.TestCase):
                 "2024/haus-der-liebe/index.html",
                 "2024/index.html",
                 "index.html",
+                "tags/art/index.html",
+                "tags/index.html",
+                "tags/parks/index.html",
             ],
         )
 
     def test_every_page_is_hebrew_rtl_with_relative_links(self) -> None:
-        build(self.output, self.source)
+        build(self.output, self.source, SITE)
 
         for path, html in self.pages().items():
             with self.subTest(page=path):
@@ -73,7 +83,7 @@ class BuildTest(unittest.TestCase):
                 self.assertIsNone(re.search(r'(href|src)="/', html))
 
     def test_every_internal_link_resolves(self) -> None:
-        build(self.output, self.source)
+        build(self.output, self.source, SITE)
 
         for path, html in self.pages().items():
             page = self.output / path
@@ -87,7 +97,7 @@ class BuildTest(unittest.TestCase):
                     self.assertTrue(target.is_file())
 
     def test_text_is_escaped_and_urls_are_links(self) -> None:
-        build(self.output, self.source)
+        build(self.output, self.source, SITE)
         pages = self.pages()
 
         tempelhof = pages["2023/tempelhof/index.html"]
@@ -96,7 +106,7 @@ class BuildTest(unittest.TestCase):
         self.assertIn("&lt;b&gt;בורוס&lt;/b&gt;", pages["2024/boros/index.html"])
 
     def test_writes_resized_photos_beside_the_post(self) -> None:
-        build(self.output, self.source)
+        build(self.output, self.source, SITE)
         folder = self.output / "2023" / "tempelhof"
 
         self.assertEqual(
@@ -107,23 +117,23 @@ class BuildTest(unittest.TestCase):
         self.assertFalse((folder / "01.jpg").exists(), "originals are not published")
 
     def test_copies_the_static_files(self) -> None:
-        build(self.output, self.source)
+        build(self.output, self.source, SITE)
 
         self.assertTrue((self.output / "static" / "style.css").is_file())
         self.assertTrue((self.output / "static" / "favicon.svg").is_file())
 
     def test_removes_pages_of_deleted_posts(self) -> None:
-        build(self.output, self.source)
+        build(self.output, self.source, SITE)
         shutil.rmtree(self.source / "posts" / "2024-07-30-boros")
 
-        build(self.output, self.source)
+        build(self.output, self.source, SITE)
 
         self.assertFalse((self.output / "2024" / "boros").exists())
 
     def test_builds_a_home_page_without_posts(self) -> None:
         shutil.rmtree(self.source / "posts")
 
-        build(self.output, self.source)
+        build(self.output, self.source, SITE)
 
         self.assertEqual(sorted(self.pages()), ["index.html"])
 
@@ -133,11 +143,35 @@ class BuildTest(unittest.TestCase):
         )
 
         with self.assertRaises(PostError):
-            build(self.output, self.source)
+            build(self.output, self.source, SITE)
+
+    def test_tag_pages_list_their_posts_across_trips_newest_first(self) -> None:
+        build(self.output, self.source, SITE)
+        pages = self.pages()
+
+        art = pages["tags/art/index.html"]
+        self.assertLess(
+            art.index('href="../../2024/haus-der-liebe/"'),
+            art.index('href="../../2023/tempelhof/"'),
+        )
+        self.assertNotIn("boros", art)
+        self.assertIn('href="../../tags/parks/"', pages["2023/tempelhof/index.html"])
+        self.assertIn('href="tags/"', pages["index.html"])
+
+    def test_an_unknown_tag_stops_the_build(self) -> None:
+        (self.source / "posts" / "2024-07-30-boros" / "post.txt").write_text(
+            "title: בורוס\ndate: 2024-07-30\ntrip: 2024\ntags: בונקרים\n---\nבונקר.\n",
+            encoding="utf-8",
+        )
+
+        with self.assertRaises(PostError) as caught:
+            build(self.output, self.source, SITE)
+        self.assertIn("unknown tag 'בונקרים'", caught.exception.message)
+        self.assertEqual(caught.exception.line, 4)
 
     def test_refuses_to_empty_the_source_folder(self) -> None:
         with self.assertRaises(ValueError):
-            build(self.source, self.source)
+            build(self.source, self.source, SITE)
         self.assertTrue((self.source / "posts").is_dir())
 
 

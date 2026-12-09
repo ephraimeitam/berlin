@@ -2,7 +2,7 @@
 
 import datetime
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from html import escape
 from string import Template
@@ -12,6 +12,7 @@ from berlin.images import Photo
 from berlin.site import Site
 
 LATEST_POSTS = 5
+TAGS_TITLE = "נושאים"
 
 # The photo grid is the full screen width on a phone and two columns of a 40rem
 # column from 40rem up (static/style.css), so a photo is never shown wider than this.
@@ -78,6 +79,11 @@ def root(depth: int) -> str:
 def post_url(post: Post) -> str:
     """The post's folder, relative to the site root."""
     return f"{post.trip}/{post.slug}/"
+
+
+def tag_url(tag_names: Mapping[str, str], tag: str) -> str:
+    """The tag's folder, relative to the site root."""
+    return f"tags/{tag_names[tag]}/"
 
 
 def hebrew_date(date: datetime.date) -> str:
@@ -160,6 +166,18 @@ def group_trips(posts: Sequence[Post]) -> list[Trip]:
     ]
 
 
+def group_tags(posts: Sequence[Post]) -> dict[str, tuple[Post, ...]]:
+    """Tags in name order; each tag's posts newest first."""
+    by_tag: dict[str, list[Post]] = {}
+    for post in posts:
+        for tag in post.tags:
+            by_tag.setdefault(tag, []).append(post)
+    return {
+        tag: tuple(sorted(by_tag[tag], key=lambda p: (p.date, p.slug), reverse=True))
+        for tag in sorted(by_tag)
+    }
+
+
 def render_page(template: str, page: Page, site: Site) -> str:
     title = f"{page.title} · {site.name}" if page.title else site.name
     return Template(template).substitute(
@@ -173,9 +191,11 @@ def render_page(template: str, page: Page, site: Site) -> str:
 
 
 def site_pages(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = None) -> list[Page]:
-    """Every page of the site: home, one per trip, one per post.
+    """Every page of the site: home, one per trip, one per post, the tag index and
+    one per tag.
 
-    ``photos`` holds each post's resized photos, keyed by (trip, slug).
+    ``photos`` holds each post's resized photos, keyed by (trip, slug). Every tag a
+    post uses must be in ``site.tags``.
     """
     photos = photos or {}
     trips = group_trips(posts)
@@ -192,9 +212,27 @@ def site_pages(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = 
             pages.append(
                 Page(
                     f"{post_url(post)}index.html",
-                    post_content(post, previous, following, photos.get((post.trip, post.slug), ())),
+                    post_content(
+                        post,
+                        previous,
+                        following,
+                        photos.get((post.trip, post.slug), ()),
+                        site.tags,
+                    ),
                     depth=2,
                     title=post.title,
+                )
+            )
+    tags = group_tags(posts)
+    if tags:
+        pages.append(Page("tags/index.html", tags_content(site, tags), depth=1, title=TAGS_TITLE))
+        for tag, tagged in tags.items():
+            pages.append(
+                Page(
+                    f"{tag_url(site.tags, tag)}index.html",
+                    tag_content(tag, tagged),
+                    depth=2,
+                    title=tag,
                 )
             )
     return pages
@@ -220,6 +258,12 @@ def home_content(site: Site, trips: Sequence[Trip]) -> str:
         )[:LATEST_POSTS]
         post_cards = "\n".join(_post_card(post, post_url(post)) for post in latest)
         parts.append(f'<h2>פוסטים אחרונים</h2>\n<ul class="cards">\n{post_cards}\n</ul>')
+    tags = group_tags([post for trip in trips for post in trip.posts])
+    if tags:
+        parts.append(
+            f"<h2>{TAGS_TITLE}</h2>\n{_tag_list(tags, site.tags, '')}\n"
+            f'<p><a href="tags/">כל הנושאים ומספר הפוסטים בכל אחד</a></p>'
+        )
     return "\n".join(parts)
 
 
@@ -232,12 +276,36 @@ def trip_content(trip: Trip) -> str:
     )
 
 
+def tags_content(site: Site, tags: Mapping[str, Sequence[Post]]) -> str:
+    """The tag index: every tag and how many posts it has."""
+    cards = "\n".join(
+        _card(f"{site.tags[tag]}/", tag, count_posts(len(posts))) for tag, posts in tags.items()
+    )
+    return (
+        f'<header class="post-header">\n<h1>{TAGS_TITLE}</h1>\n'
+        f'<p class="meta">{len(tags)} נושאים</p>\n</header>\n'
+        f'<ul class="cards">\n{cards}\n</ul>'
+    )
+
+
+def tag_content(tag: str, posts: Sequence[Post]) -> str:
+    """One tag's page: its posts across trips, as given (newest first)."""
+    cards = "\n".join(_post_card(post, f"../../{post_url(post)}") for post in posts)
+    return (
+        f'<header class="post-header">\n<h1>{isolate_latin(tag)}</h1>\n'
+        f'<p class="meta">{count_posts(len(posts))} · <a href="../">כל הנושאים</a></p>\n'
+        f'</header>\n<ul class="cards">\n{cards}\n</ul>'
+    )
+
+
 def post_content(
     post: Post,
     previous: Post | None,
     following: Post | None,
     photos: Sequence[Photo] = (),
+    tag_names: Mapping[str, str] | None = None,
 ) -> str:
+    """The post's page. ``tag_names`` gives each of its tags' address names."""
     meta = (
         f'<time datetime="{post.date.isoformat()}">{hebrew_date(post.date)}</time>'
         f' · <a href="../">{escape(trip_title(post.trip))}</a>'
@@ -252,8 +320,7 @@ def post_content(
     if photos:
         parts.append(photo_list(photos))
     if post.tags:
-        tags = "".join(f"<li><span>{escape(tag)}</span></li>" for tag in post.tags)
-        parts.append(f'<ul class="tags">{tags}</ul>')
+        parts.append(_tag_list(post.tags, tag_names or {}, "../../"))
     if previous or following:
         links = []
         if previous:
@@ -285,6 +352,14 @@ def photo_list(photos: Sequence[Photo]) -> str:
             f' alt="תמונה {number} מתוך {total}"></a></li>'
         )
     return '<ul class="photos">\n' + "\n".join(items) + "\n</ul>"
+
+
+def _tag_list(tags: Iterable[str], tag_names: Mapping[str, str], site_root: str) -> str:
+    items = "".join(
+        f'<li><a href="{site_root}{escape(tag_url(tag_names, tag))}">{isolate_latin(tag)}</a></li>'
+        for tag in tags
+    )
+    return f'<ul class="tags" aria-label="{TAGS_TITLE}">{items}</ul>'
 
 
 def _nav_link(post: Post, rel: str, label: str) -> str:

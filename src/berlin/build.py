@@ -6,18 +6,19 @@ from pathlib import Path
 from berlin.content import PostError, read_posts
 from berlin.images import Photo, process_photo
 from berlin.render import render_page, site_pages
-from berlin.site import SITE
+from berlin.site import SITE, Site
 
 DEFAULT_OUTPUT = Path("_site")
 DEFAULT_SOURCE = Path()
 
 
-def build(output: Path = DEFAULT_OUTPUT, source: Path = DEFAULT_SOURCE) -> Path:
+def build(output: Path = DEFAULT_OUTPUT, source: Path = DEFAULT_SOURCE, site: Site = SITE) -> Path:
     """Write the site into ``output`` and return the path of its home page.
 
     ``source`` is the folder holding ``posts/``, ``templates/`` and ``static/``.
     ``output`` is emptied first, so pages of removed posts do not linger. Resized
     photos are cached in ``source/.cache/photos`` and reused while unchanged.
+    A post may use only the tags in ``site.tags``.
     """
     resolved_source = source.resolve()
     resolved_output = output.resolve()
@@ -26,7 +27,7 @@ def build(output: Path = DEFAULT_OUTPUT, source: Path = DEFAULT_SOURCE) -> Path:
 
     template = (source / "templates" / "page.html").read_text(encoding="utf-8")
     posts_root = source / "posts"
-    posts = read_posts(posts_root) if posts_root.is_dir() else []
+    posts = read_posts(posts_root, site.tags) if posts_root.is_dir() else []
 
     if output.exists():
         shutil.rmtree(output)
@@ -42,10 +43,10 @@ def build(output: Path = DEFAULT_OUTPUT, source: Path = DEFAULT_SOURCE) -> Path:
             for number, path in enumerate(post.photos, start=1)
         )
 
-    for page in site_pages(SITE, posts, photos):
+    for page in site_pages(site, posts, photos):
         target = output / page.path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(render_page(template, page, SITE), encoding="utf-8")
+        target.write_text(render_page(template, page, site), encoding="utf-8")
     return output / "index.html"
 
 
