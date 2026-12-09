@@ -133,11 +133,13 @@ Row 2 was done directly (`gh label create`, `gh api .../milestones`): the issues
 
 ### M2 — All the posts
 
-| #   | Issue                                                                       | Area    |
-| --- | --------------------------------------------------------------------------- | ------- |
-| 11  | Convert the collected posts in `facebook-export/` into post folders, with photos | content |
-| 12  | Import every post; review and edit them together (one PR per trip)          | content |
-| 13  | `add-post` skill: turn pasted text and photos into a post folder and a PR   | docs    |
+| #   | Issue                                                                       | Area    | GitHub |
+| --- | --------------------------------------------------------------------------- | ------- | ------ |
+| 11  | `add-post` skill: turn pasted text or a collected post and photos into a post folder and a PR | docs    | #20    |
+| 12  | Import the 2024 posts (7 posts, 27 photos)                                  | content | #21    |
+| 13  | Import the 2022, 2025 and 2026 posts (one each, 14 photos)                  | content | #22    |
+
+Changed when the issues were created: the skill comes first, so the remaining posts are converted with it and test it on real content; converting and reviewing are one step per post, so the old rows "convert the collection" and "import and review, one PR per trip" became one issue per trip, with the three single-post trips together.
 
 **Result:** every post is on the site, and next year's posts are easy to add.
 
@@ -164,7 +166,7 @@ Adapted from the `wedding` project where they fit; each arrives with the issue t
 | `plan-to-issues` | wedding   | #1         | Turn one milestone of this plan into GitHub issues                  |
 | `verify`         | wedding   | #4         | Run every CI gate locally before a PR                               |
 | `rtl-check`      | wedding   | #6         | Look at the built pages at phone and desktop width, RTL, dark mode  |
-| `add-post`       | new       | #13        | Add a post from pasted text and photos                              |
+| `add-post`       | new       | #20        | Add a post from pasted text and photos                              |
 
 `new-module` is not carried over: it scaffolds Next.js and MongoDB layers this project does not have.
 
