@@ -55,7 +55,7 @@ _site/                      build output (git-ignored)
 ```
 
 - `uv run build` writes `_site/` and then runs Pagefind over it, which adds the search index in `_site/pagefind/`. `uv run serve` serves it on `http://localhost:8000` for preview.
-- The site lives at `https://ephraimeitam.github.io/berlin/`, so every link is relative or uses a configured base path. Nothing assumes it is at the domain root.
+- The site lives at `https://ephraimeitam.github.io/berlin/`, so every link is relative or uses a configured base path. Nothing assumes it is at the domain root. The full address is set once, as `url` in `src/berlin/site.py`, for what needs absolute addresses: link previews (Open Graph; a post's first photo is its image), the feed and the sitemap (#31).
 - GitHub Actions: on every PR, run the checks and the build; on `main`, build and deploy to Pages.
 
 ### Pages
@@ -68,6 +68,8 @@ _site/                      build output (git-ignored)
 | Tags             | `/tags/`               | Every tag with its post count; the home page links to it     |
 | Tag              | `/tags/lakes/`         | Every post with that tag, across trips, newest first         |
 | Map              | `/map/`                | Every place on a map, each linked to its post; also as a list |
+| Feed             | `/feed.xml`            | RSS 2.0: every post, newest first, with its opening text      |
+| Sitemap          | `/sitemap.xml`         | Every page's full address, for search engines                |
 
 ## 5. Post format
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from berlin.content import PostError, read_posts
 from berlin.images import Photo, process_photo
-from berlin.render import render_page, site_pages
+from berlin.render import feed_xml, render_page, site_pages, sitemap_xml
 from berlin.site import SITE, Site
 
 DEFAULT_OUTPUT = Path("_site")
@@ -46,10 +46,13 @@ def build(output: Path = DEFAULT_OUTPUT, source: Path = DEFAULT_SOURCE, site: Si
             for number, path in enumerate(post.photos, start=1)
         )
 
-    for page in site_pages(site, posts, photos):
+    pages = site_pages(site, posts, photos)
+    for page in pages:
         target = output / page.path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(render_page(template, page, site), encoding="utf-8")
+    (output / "feed.xml").write_text(feed_xml(site, posts), encoding="utf-8")
+    (output / "sitemap.xml").write_text(sitemap_xml(site, pages), encoding="utf-8")
     return output / "index.html"
 
 

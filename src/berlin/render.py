@@ -5,16 +5,21 @@ import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from email.utils import format_datetime
 from html import escape
 from string import Template
+from xml.sax.saxutils import escape as xml_escape
 
 from berlin.content import INTERNAL_TARGET, LABELLED_LINK, Post
-from berlin.images import Photo
+from berlin.images import Photo, Size
 from berlin.site import Site
 
 LATEST_POSTS = 5
 TAGS_TITLE = "נושאים"
 MAP_TITLE = "מפה"
+# Link previews show about this many characters of a description.
+DESCRIPTION_LENGTH = 160
+FEED_LENGTH = 300
 
 # The photo grid is the full screen width on a phone and two columns of a 40rem
 # column from 40rem up (static/style.css), so a photo is never shown wider than this.
@@ -59,7 +64,9 @@ class Page:
     ``depth`` is how many folders below the site root the page lives (home 0, a trip 1,
     a post 2); every link to the site's own files is made relative from it, so the site
     works under /berlin/ and on localhost alike. ``head`` is extra HTML for the page's
-    <head>, such as a stylesheet only that page needs.
+    <head>, such as a stylesheet only that page needs. ``description`` and ``image``
+    (a photo, its file relative to the site root) are for link previews; ``kind`` is
+    the Open Graph type.
     """
 
     path: str
@@ -67,6 +74,9 @@ class Page:
     depth: int
     title: str | None = None
     head: str = ""
+    description: str = ""
+    image: Size | None = None
+    kind: str = "website"
 
 
 @dataclass(frozen=True)
@@ -182,10 +192,108 @@ def group_tags(posts: Sequence[Post]) -> dict[str, tuple[Post, ...]]:
     }
 
 
+def plain_text(text: str) -> str:
+    """Post text as plain text: labelled links become their label, whitespace one space."""
+    return " ".join(LABELLED_LINK.sub(lambda m: m["label"], text).split())
+
+
+def summary(text: str, length: int = DESCRIPTION_LENGTH) -> str:
+    """``text`` as plain text, cut at a word boundary to about ``length`` characters."""
+    text = plain_text(text)
+    if len(text) <= length:
+        return text
+    cut = text[:length].rsplit(" ", 1)[0].rstrip(".,;:!?-–")
+    return f"{cut}…"
+
+
+def opening(post: Post, length: int = DESCRIPTION_LENGTH) -> str:
+    """The start of the post's text, across paragraphs, to about ``length`` characters."""
+    return summary(" ".join(post.paragraphs), length)
+
+
+def page_url(site: Site, path: str) -> str:
+    """The full address of a file of the site; a page's folder for its index.html."""
+    return site.url + path.removesuffix("index.html")
+
+
+def meta_tags(page: Page, site: Site) -> str:
+    """Description, link preview (Open Graph) and feed tags for the page's <head>."""
+    title = page.title or site.name
+    url = page_url(site, page.path)
+    tags = [
+        f'<meta name="description" content="{escape(page.description)}">',
+        f'<link rel="canonical" href="{escape(url)}">',
+        f'<meta property="og:type" content="{page.kind}">',
+        f'<meta property="og:site_name" content="{escape(site.name)}">',
+        f'<meta property="og:title" content="{escape(title)}">',
+        f'<meta property="og:description" content="{escape(page.description)}">',
+        f'<meta property="og:url" content="{escape(url)}">',
+        '<meta property="og:locale" content="he_IL">',
+    ]
+    if page.image:
+        tags += [
+            f'<meta property="og:image" content="{escape(page_url(site, page.image.file))}">',
+            f'<meta property="og:image:width" content="{page.image.width}">',
+            f'<meta property="og:image:height" content="{page.image.height}">',
+            '<meta name="twitter:card" content="summary_large_image">',
+        ]
+    tags.append(
+        f'<link rel="alternate" type="application/rss+xml" title="{escape(site.name)}"'
+        f' href="{root(page.depth)}feed.xml">'
+    )
+    return "\n".join(tags)
+
+
+def feed_xml(site: Site, posts: Sequence[Post]) -> str:
+    """An RSS 2.0 feed of every post, newest first: title, link, date, opening text."""
+    newest = sorted(posts, key=lambda p: (p.date, p.slug), reverse=True)
+    items = []
+    for post in newest:
+        link = xml_escape(page_url(site, post_url(post)))
+        items.append(
+            "<item>\n"
+            f"<title>{xml_escape(post.title)}</title>\n"
+            f"<link>{link}</link>\n"
+            f'<guid isPermaLink="true">{link}</guid>\n'
+            f"<pubDate>{_rss_date(post.date)}</pubDate>\n"
+            f"<description>{xml_escape(opening(post, FEED_LENGTH))}</description>\n"
+            "</item>"
+        )
+    updated = f"<lastBuildDate>{_rss_date(newest[0].date)}</lastBuildDate>\n" if newest else ""
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n<channel>\n'
+        f"<title>{xml_escape(site.name)}</title>\n"
+        f"<link>{xml_escape(site.url)}</link>\n"
+        f"<description>{xml_escape(site.tagline)}</description>\n"
+        "<language>he</language>\n"
+        f"{updated}"
+        f'<atom:link href="{xml_escape(site.url)}feed.xml" rel="self"'
+        ' type="application/rss+xml"/>\n' + "\n".join(items) + "\n</channel>\n</rss>\n"
+    )
+
+
+def sitemap_xml(site: Site, pages: Sequence[Page]) -> str:
+    """Every page's full address, for search engines."""
+    urls = "\n".join(
+        f"<url><loc>{xml_escape(page_url(site, page.path))}</loc></url>" for page in pages
+    )
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{urls}\n</urlset>\n"
+    )
+
+
+def _rss_date(date: datetime.date) -> str:
+    return format_datetime(datetime.datetime.combine(date, datetime.time(), datetime.UTC))
+
+
 def render_page(template: str, page: Page, site: Site) -> str:
     title = f"{page.title} · {site.name}" if page.title else site.name
     return Template(template).substitute(
         title=escape(title),
+        meta=meta_tags(page, site),
         root=root(page.depth),
         head=page.head,
         site_name=escape(site.name),
@@ -210,34 +318,49 @@ def site_pages(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = 
             home_content(site, trips),
             depth=0,
             head='<link rel="stylesheet" href="pagefind/pagefind-ui.css">' if trips else "",
+            description=summary(site.intro[0]) if site.intro else site.tagline,
         )
     ]
     for trip in trips:
         pages.append(
             Page(
-                f"{trip.year}/index.html", trip_content(trip), depth=1, title=trip_title(trip.year)
+                f"{trip.year}/index.html",
+                trip_content(trip),
+                depth=1,
+                title=trip_title(trip.year),
+                description=f"{count_posts(len(trip.posts))} מהנסיעה לברלין ב-{trip.year}",
             )
         )
         for i, post in enumerate(trip.posts):
             previous = trip.posts[i - 1] if i > 0 else None
             following = trip.posts[i + 1] if i + 1 < len(trip.posts) else None
+            post_photos = photos.get((post.trip, post.slug), ())
+            image = None
+            if post_photos:
+                largest = post_photos[0].largest
+                image = Size(f"{post_url(post)}{largest.file}", largest.width, largest.height)
             pages.append(
                 Page(
                     f"{post_url(post)}index.html",
-                    post_content(
-                        post,
-                        previous,
-                        following,
-                        photos.get((post.trip, post.slug), ()),
-                        site.tags,
-                    ),
+                    post_content(post, previous, following, post_photos, site.tags),
                     depth=2,
                     title=post.title,
+                    description=opening(post),
+                    image=image,
+                    kind="article",
                 )
             )
     tags = group_tags(posts)
     if tags:
-        pages.append(Page("tags/index.html", tags_content(site, tags), depth=1, title=TAGS_TITLE))
+        pages.append(
+            Page(
+                "tags/index.html",
+                tags_content(site, tags),
+                depth=1,
+                title=TAGS_TITLE,
+                description=f"{len(tags)} נושאים, וכמה פוסטים יש בכל אחד",
+            )
+        )
         for tag, tagged in tags.items():
             pages.append(
                 Page(
@@ -245,6 +368,7 @@ def site_pages(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = 
                     tag_content(tag, tagged),
                     depth=2,
                     title=tag,
+                    description=f"{count_posts(len(tagged))} בנושא {tag}",
                 )
             )
     if any(post.places for post in posts):
@@ -255,6 +379,7 @@ def site_pages(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = 
                 depth=1,
                 title=MAP_TITLE,
                 head='<link rel="stylesheet" href="../static/leaflet/leaflet.css">',
+                description="כל המקומות מהפוסטים על מפה אחת, וקישור לפוסט על כל אחד",
             )
         )
     return pages

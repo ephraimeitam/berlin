@@ -5,6 +5,7 @@ import re
 import shutil
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from PIL import Image
@@ -29,7 +30,12 @@ POSTS = {
 }
 
 SITE = Site(
-    name="אתר", tagline="", author="אפרים", intro=(), tags={"פארקים": "parks", "אמנות": "art"}
+    name="אתר",
+    tagline="",
+    author="אפרים",
+    intro=(),
+    url="https://example.org/berlin/",
+    tags={"פארקים": "parks", "אמנות": "art"},
 )
 
 
@@ -183,6 +189,20 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(index_search(self.output), 3)
         for name in ("pagefind-ui.js", "pagefind-ui.css", "pagefind.js"):
             self.assertTrue((self.output / "pagefind" / name).is_file(), name)
+
+    def test_writes_the_feed_and_a_sitemap_of_every_page(self) -> None:
+        build(self.output, self.source, SITE)
+
+        feed = ET.parse(self.output / "feed.xml").getroot()
+        self.assertEqual(len(feed.findall("channel/item")), len(POSTS))
+        sitemap = ET.parse(self.output / "sitemap.xml").getroot()
+        urls = {
+            loc.text for loc in sitemap.iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")
+        }
+        pages = {
+            "https://example.org/berlin/" + path.removesuffix("index.html") for path in self.pages()
+        }
+        self.assertEqual(urls, pages)
 
     def test_an_unknown_tag_stops_the_build(self) -> None:
         (self.source / "posts" / "2024-07-30-boros" / "post.txt").write_text(
