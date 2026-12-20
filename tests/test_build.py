@@ -50,11 +50,6 @@ SITE = Site(
 )
 
 
-# Addresses the header, footer and articles link to before the page exists: the about
-# page arrives in #45. Remove the entry when it lands.
-PENDING = {"about"}
-
-
 class BuildTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -91,6 +86,7 @@ class BuildTest(unittest.TestCase):
                 "2024/boros/index.html",
                 "2024/haus-der-liebe/index.html",
                 "2024/index.html",
+                "about/index.html",
                 "art/index.html",
                 "index.html",
                 "jewish/index.html",
@@ -126,8 +122,6 @@ class BuildTest(unittest.TestCase):
                 if href.startswith(("http:", "https:", "mailto:")):
                     continue
                 target = (page.parent / href.split("?")[0].split("#")[0]).resolve()
-                if target.relative_to(self.output.resolve()).as_posix().rstrip("/") in PENDING:
-                    continue
                 if target.is_dir():
                     target = target / "index.html"
                 with self.subTest(page=path, href=href):
@@ -162,6 +156,29 @@ class BuildTest(unittest.TestCase):
         self.assertIn('<a href="./start/">מתחילים כאן</a>', home)
         self.assertIn('<a href="../../jewish/">ברלין היהודית</a>', post)
         self.assertIn('<a href="../../feed.xml">RSS</a>', post)
+
+    def test_the_about_page_shows_the_photo_in_the_about_folder(self) -> None:
+        (self.source / "about").mkdir()
+        Image.new("RGB", (1200, 1500), "blue").save(self.source / "about" / "me.jpg")
+
+        build(self.output, self.source, SITE)
+        about = self.pages()["about/index.html"]
+
+        self.assertIn('src="author-800.jpg"', about)
+        self.assertTrue((self.output / "about" / "author-800.jpg").is_file())
+
+    def test_the_about_page_has_no_picture_without_a_photo(self) -> None:
+        build(self.output, self.source, SITE)
+
+        self.assertNotIn("<img", self.pages()["about/index.html"])
+        self.assertFalse((self.output / "about" / "author-800.jpg").exists())
+
+    def test_the_footer_links_to_the_about_page(self) -> None:
+        build(self.output, self.source, SITE)
+        pages = self.pages()
+
+        self.assertIn('<a href="../../about/">אודות וקשר</a>', pages["walks/tempelhof/index.html"])
+        self.assertIn('<a href="./about/">אודות וקשר</a>', pages["index.html"])
 
     def redirect_target(self, path: str, html: str) -> Path:
         match = re.search(r'<meta http-equiv="refresh" content="0; url=([^"]+)">', html)
@@ -309,7 +326,8 @@ class BuildTest(unittest.TestCase):
 
         self.assertEqual(
             sorted(self.pages()),
-            ["art/index.html", "index.html", "jewish/index.html", "nature/index.html"]
+            ["about/index.html", "art/index.html", "index.html", "jewish/index.html"]
+            + ["nature/index.html"]
             + ["search/index.html", "start/index.html", "walks/index.html"],
         )
 

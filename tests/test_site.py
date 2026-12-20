@@ -4,6 +4,7 @@ import unittest
 from berlin.site import SITE
 
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+EMAIL_ADDRESS = re.compile(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$")
 
 
 class SiteTest(unittest.TestCase):
@@ -12,6 +13,19 @@ class SiteTest(unittest.TestCase):
 
     def test_tagline_follows_decision_11(self) -> None:
         self.assertEqual(SITE.tagline, "מדריך אישי לברלין, בעברית")
+
+    def test_email_is_empty_or_an_address(self) -> None:
+        # Set once here (#45); still to be chosen (docs/PLAN.md §10).
+        if SITE.email:
+            self.assertRegex(SITE.email, EMAIL_ADDRESS)
+
+    def test_no_offer_until_one_is_defined(self) -> None:
+        self.assertIsNone(SITE.offer)
+
+    def test_the_about_page_has_its_copy(self) -> None:
+        self.assertEqual(SITE.about_title, "נעים מאוד, אפרים")
+        self.assertTrue(SITE.about_lead)
+        self.assertTrue(SITE.about_why)
 
 
 class LinesTest(unittest.TestCase):

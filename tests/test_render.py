@@ -11,6 +11,7 @@ from berlin.images import Photo, Size
 from berlin.render import (
     Page,
     Related,
+    about_content,
     checked_label,
     cover_photo,
     feed_xml,
@@ -36,7 +37,7 @@ from berlin.render import (
     summary,
 )
 from berlin.site import SITE as REAL_SITE
-from berlin.site import Site
+from berlin.site import Offer, Site
 
 TEMPLATE = (
     "<title>$title</title>$meta$head"
@@ -622,6 +623,7 @@ class SitePagesTest(unittest.TestCase):
                 "2024/a/index.html",
                 "2024/b/index.html",
                 "2024/index.html",
+                "about/index.html",
                 "art/index.html",
                 "index.html",
                 "jewish/index.html",
@@ -922,6 +924,47 @@ class HomeTest(unittest.TestCase):
 
         self.assertNotIn("map-band", home)
 
+    def test_about_section_shows_the_author_photo_when_there_is_one(self) -> None:
+        photo = Photo((Size("author-800.jpg", 800, 1000), Size("author-1600.jpg", 1600, 2000)))
+
+        home = site_pages(self.site, self.posts, self.photos, photo)[0].content
+        about = home.split('class="wrap wrap-wide home-about"')[1]
+
+        self.assertIn('class="about-photo" src="about/author-800.jpg"', about)
+        self.assertIn('alt="אפרים"', about)
+        self.assertNotIn("about-photo", self.html)
+
+    def test_no_offer_slot_by_default(self) -> None:
+        self.assertIsNone(SITE.offer)
+        self.assertIsNone(REAL_SITE.offer)
+        self.assertNotIn("offer", self.html)
+
+    def test_the_offer_slot_renders_once_an_offer_is_set(self) -> None:
+        offer = Offer("מתכננים טיול לברלין?", "ייעוץ אישי לתכנון.", "לקביעת שיחה", "about/")
+        site = dataclasses.replace(self.site, offer=offer)
+
+        home = site_pages(site, self.posts, self.photos)[0].content
+        slot = home.split('class="wrap wrap-wide home-offer"')[1].split("</section>")[0]
+
+        self.assertIn("<h2>מתכננים טיול לברלין?</h2>", slot)
+        self.assertIn("<p>ייעוץ אישי לתכנון.</p>", slot)
+        self.assertIn('<a class="button button-ink" href="about/">לקביעת שיחה</a>', slot)
+        self.assertLess(home.index("home-about"), home.index("home-offer"))
+
+    def test_the_offer_is_on_the_home_page_only(self) -> None:
+        offer = Offer("הצעה", "טקסט.", "כפתור", "mailto:me@example.org")
+        site = dataclasses.replace(self.site, offer=offer)
+
+        for page in site_pages(site, self.posts, self.photos)[1:]:
+            with self.subTest(page=page.path):
+                self.assertNotIn("offer", page.content)
+
+    def test_an_offer_link_from_the_domain_root_is_an_error(self) -> None:
+        site = dataclasses.replace(self.site, offer=Offer("הצעה", "טקסט.", "כפתור", "/about/"))
+
+        with self.assertRaisesRegex(ValueError, "must not start with '/'"):
+            site_pages(site, self.posts, self.photos)
+
     def test_the_map_sketch_places_dots_by_coordinates(self) -> None:
         svg = map_sketch(self.posts)
         dots = re.findall(r'cx="([\d.]+)" cy="([\d.]+)"', svg)
@@ -933,6 +976,96 @@ class HomeTest(unittest.TestCase):
         circles = re.findall(r'<circle class="dot (line-\w+)" r="8" cx="([\d.]+)"', svg)
         westmost = min(circles, key=lambda c: float(c[1]))
         self.assertEqual(westmost[0], "line-walks", "Teufelsberg is the westmost place")
+
+
+class AboutPageTest(unittest.TestCase):
+    """The about page (#45)."""
+
+    def setUp(self) -> None:
+        self.site = dataclasses.replace(
+            SITE,
+            about_title="נעים מאוד, אפרים",
+            about_lead="מאז 2018 אני נוסע לברלין.",
+            about_why=("למה כתבתי.", "עוד פסקה."),
+            email="me@example.org",
+        )
+        self.photo = Photo((Size("author-800.jpg", 800, 1000), Size("author-1600.jpg", 1600, 2000)))
+
+    def page(self, site: Site, photo: Photo | None = None) -> Page:
+        pages = {p.path: p for p in site_pages(site, [make_post("a", "2024-07-28")], {}, photo)}
+        return pages["about/index.html"]
+
+    def test_title_lead_and_why(self) -> None:
+        html = self.page(self.site).content
+
+        self.assertIn('<p class="eyebrow">אודות</p>', html)
+        self.assertIn("<h1>נעים מאוד, אפרים</h1>", html)
+        self.assertIn('<p class="about-lead">מאז 2018 אני נוסע לברלין.</p>', html)
+        self.assertIn("<h2>למה האתר הזה</h2>\n<p>למה כתבתי.</p>\n<p>עוד פסקה.</p>", html)
+
+    def test_write_to_me_box_has_a_mailto_link_read_left_to_right(self) -> None:
+        html = self.page(self.site).content
+        box = html.split('<aside class="write-to-me"')[1].split("</aside>")[0]
+
+        self.assertIn('<p class="eyebrow">כתבו לי</p>', box)
+        self.assertIn(
+            '<a class="button button-yellow" href="mailto:me@example.org" dir="ltr">'
+            "me@example.org</a>",
+            box,
+        )
+
+    def test_no_box_while_no_address_is_set(self) -> None:
+        html = self.page(dataclasses.replace(self.site, email="")).content
+
+        self.assertNotIn("write-to-me", html)
+        self.assertNotIn("mailto:", html)
+        self.assertIn("למה האתר הזה", html)
+
+    def test_an_address_that_is_not_an_email_is_an_error(self) -> None:
+        for email in (
+            "me",
+            "me@",
+            "mailto:me@example.org",
+            "me@example.org?subject=x",
+            "<b>@x.org",
+        ):
+            with (
+                self.subTest(email=email),
+                self.assertRaisesRegex(ValueError, "not an email address"),
+            ):
+                about_content(dataclasses.replace(self.site, email=email))
+
+    def test_shows_the_photo_when_there_is_one(self) -> None:
+        page = self.page(self.site, self.photo)
+
+        self.assertIn('class="about-photo" src="author-800.jpg"', page.content)
+        self.assertIn('srcset="author-800.jpg 800w, author-1600.jpg 1600w"', page.content)
+        self.assertIn('alt="אפרים"', page.content)
+        self.assertEqual(page.image, Size("about/author-1600.jpg", 1600, 2000))
+
+    def test_no_picture_without_a_photo(self) -> None:
+        page = self.page(self.site)
+
+        self.assertNotIn("<img", page.content)
+        self.assertIsNone(page.image)
+
+    def test_page_settings(self) -> None:
+        page = self.page(self.site)
+
+        self.assertEqual((page.title, page.depth), ("אודות", 1))
+        self.assertTrue(page.full)
+        self.assertEqual(page.description, "מאז 2018 אני נוסע לברלין.")
+        self.assertNotIn("data-pagefind-body", page.content)
+
+    def test_articles_have_no_call_to_action(self) -> None:
+        offer = Offer("הצעה", "טקסט.", "לקביעת שיחה", "mailto:me@example.org")
+        site = dataclasses.replace(self.site, offer=offer)
+
+        for page in site_pages(site, [make_post("a", "2024-07-28")]):
+            if page.kind == "article":
+                with self.subTest(page=page.path):
+                    for gone in ("mailto:", "me@example.org", "offer", "כתבו לי", "לקביעת"):
+                        self.assertNotIn(gone, page.content)
 
 
 class SearchPageTest(unittest.TestCase):
@@ -1141,6 +1274,7 @@ class FeedAndSitemapTest(unittest.TestCase):
             [
                 "https://example.org/berlin/",
                 "https://example.org/berlin/search/",
+                "https://example.org/berlin/about/",
                 "https://example.org/berlin/walks/a/",
                 "https://example.org/berlin/start/",
                 "https://example.org/berlin/jewish/",
