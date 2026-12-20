@@ -16,7 +16,6 @@ from berlin.render import (
     footer_links,
     format_text,
     group_tags,
-    group_trips,
     header_links,
     hebrew_date,
     isolate_latin,
@@ -25,6 +24,8 @@ from berlin.render import (
     photo_gallery,
     photo_list,
     post_content,
+    post_url,
+    redirect_pages,
     related_posts,
     render_page,
     root,
@@ -170,8 +171,15 @@ class FormatTextTest(unittest.TestCase):
 
     def test_labelled_link_to_another_post_is_relative(self) -> None:
         self.assertEqual(
-            format_text("([לפוסט](2024/haus-der-liebe))"),
-            '(<a href="../../2024/haus-der-liebe/">לפוסט</a>)',
+            format_text(
+                "([לפוסט](haus-der-liebe))", post_urls={"haus-der-liebe": "jewish/haus-der-liebe/"}
+            ),
+            '(<a href="../../jewish/haus-der-liebe/">לפוסט</a>)',
+        )
+
+    def test_labelled_link_to_another_post_without_its_address_falls_back_to_the_slug(self) -> None:
+        self.assertEqual(
+            format_text("[לפוסט](haus-der-liebe)"), '<a href="../../haus-der-liebe/">לפוסט</a>'
         )
 
     def test_labelled_mailto_link(self) -> None:
@@ -198,25 +206,6 @@ class DatesTest(unittest.TestCase):
     def test_hebrew_date(self) -> None:
         self.assertEqual(hebrew_date(datetime.date(2024, 7, 28)), "28 ביולי 2024")
         self.assertEqual(hebrew_date(datetime.date(2023, 3, 1)), "1 במרץ 2023")
-
-
-class GroupTripsTest(unittest.TestCase):
-    def test_trips_newest_first_and_posts_in_date_order(self) -> None:
-        posts = [
-            make_post("b", "2024-07-30"),
-            make_post("old", "2023-05-14"),
-            make_post("a", "2024-07-28"),
-        ]
-
-        trips = group_trips(posts)
-
-        self.assertEqual([t.year for t in trips], ["2024", "2023"])
-        self.assertEqual([p.slug for p in trips[0].posts], ["a", "b"])
-
-    def test_trip_comes_from_the_post_not_the_date(self) -> None:
-        trips = group_trips([make_post("late", "2025-01-03", trip="2024")])
-
-        self.assertEqual(trips[0].year, "2024")
 
 
 class PostContentTest(unittest.TestCase):
@@ -431,7 +420,9 @@ class RelatedTest(unittest.TestCase):
 
         html = post_content(self.me, SITE, related=[Related(other, cover)])
 
-        self.assertIn('<a href="../../2023/other/"><img src="../../2023/other/01-800.jpg"', html)
+        self.assertIn(
+            '<a href="../../nature/other/"><img src="../../nature/other/01-800.jpg"', html
+        )
         self.assertIn("אגמים, יערות וטבע", html)
         self.assertIn('<span class="card-title">שלאכטנזה</span>', html)
 
@@ -572,7 +563,7 @@ class MapContentTest(unittest.TestCase):
             title="חדש",
             places=(Place("Admiralbrücke", 52.4953, 13.4151), Place("</script>", 52.5, 13.4)),
         )
-        self.html = map_content([self.old, self.new, make_post("none", "2024-07-29")])
+        self.html = map_content(SITE, [self.old, self.new, make_post("none", "2024-07-29")])
 
     def places(self) -> list[dict[str, object]]:
         match = re.search(r'<script type="application/json" id="places">(.*?)</script>', self.html)
@@ -585,9 +576,9 @@ class MapContentTest(unittest.TestCase):
         self.assertEqual(
             [(p["name"], p["href"], p["post"]) for p in self.places()],
             [
-                ("Admiralbrücke", "../2024/new/", "חדש"),
-                ("</script>", "../2024/new/", "חדש"),
-                ("Tempelhofer Feld", "../2023/old/", "ישן"),
+                ("Admiralbrücke", "../walks/new/", "חדש"),
+                ("</script>", "../walks/new/", "חדש"),
+                ("Tempelhofer Feld", "../walks/old/", "ישן"),
             ],
         )
         self.assertEqual(self.places()[2]["lat"], 52.473)
@@ -598,11 +589,11 @@ class MapContentTest(unittest.TestCase):
     def test_list_works_without_javascript_newest_post_first(self) -> None:
         self.assertIn("3 מקומות מ-2 פוסטים", self.html)
         self.assertLess(
-            self.html.index('<li><a href="../2024/new/">'),
-            self.html.index('<li><a href="../2023/old/">'),
+            self.html.index('<li><a href="../walks/new/">'),
+            self.html.index('<li><a href="../walks/old/">'),
         )
         self.assertIn('<ul><li><bdi dir="ltr">Tempelhofer Feld</bdi></li></ul>', self.html)
-        self.assertNotIn("2024/none/", self.html)
+        self.assertNotIn("walks/none/", self.html)
 
     def test_loads_leaflet_and_the_map_script_from_the_site(self) -> None:
         self.assertIn('<div id="map" class="map" dir="ltr"', self.html)
@@ -619,7 +610,7 @@ class SitePagesTest(unittest.TestCase):
         ]
         self.pages = {page.path: page for page in site_pages(SITE, self.posts)}
 
-    def test_one_home_one_page_per_trip_and_per_post(self) -> None:
+    def test_home_lines_articles_and_redirects(self) -> None:
         self.assertEqual(
             sorted(self.pages),
             [
@@ -628,10 +619,18 @@ class SitePagesTest(unittest.TestCase):
                 "2024/a/index.html",
                 "2024/b/index.html",
                 "2024/index.html",
+                "art/index.html",
                 "index.html",
+                "jewish/index.html",
+                "nature/index.html",
+                "start/index.html",
                 "tags/index.html",
                 "tags/neighbourhoods/index.html",
                 "tags/parks/index.html",
+                "walks/a/index.html",
+                "walks/b/index.html",
+                "walks/index.html",
+                "walks/old/index.html",
             ],
         )
 
@@ -639,26 +638,49 @@ class SitePagesTest(unittest.TestCase):
         for path, page in self.pages.items():
             self.assertEqual(page.depth, path.count("/"), path)
 
-    def test_home_lists_trips_newest_first_and_latest_posts(self) -> None:
+    def test_articles_are_at_their_line_and_slug(self) -> None:
+        self.assertEqual(post_url(self.posts[0]), "walks/old/")
+        self.assertEqual(self.pages["walks/old/index.html"].title, "ישן")
+
+    def test_home_lists_the_latest_posts_and_no_trips(self) -> None:
         home = self.pages["index.html"].content
 
-        self.assertLess(home.index('href="2024/"'), home.index('href="2023/"'))
-        self.assertIn("2 פוסטים", home)
-        self.assertIn("פוסט אחד", home)
-        self.assertLess(home.index('href="2024/b/"'), home.index('href="2024/a/"'))
+        self.assertLess(home.index('href="walks/b/"'), home.index('href="walks/a/"'))
+        self.assertNotIn("הנסיעות", home)
+        self.assertNotIn('href="2024/"', home)
 
-    def test_trip_page_links_to_its_posts_in_order(self) -> None:
-        trip = self.pages["2024/index.html"].content
+    def test_old_addresses_are_redirect_pages(self) -> None:
+        for path, target in (
+            ("2024/index.html", ""),
+            ("2023/index.html", ""),
+            ("2024/a/index.html", "walks/a/"),
+            ("2023/old/index.html", "walks/old/"),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.pages[path].redirect_to, target)
+        self.assertEqual(
+            sum(page.redirect_to is not None for page in self.pages.values()), 5, "and no others"
+        )
 
-        self.assertLess(trip.index('href="a/"'), trip.index('href="b/"'))
-        self.assertNotIn("old", trip)
+    def test_the_sitemap_leaves_out_redirect_pages(self) -> None:
+        sitemap = sitemap_xml(SITE, list(self.pages.values()))
+
+        self.assertIn("<loc>https://example.org/berlin/walks/a/</loc>", sitemap)
+        self.assertIn("<loc>https://example.org/berlin/jewish/</loc>", sitemap)
+        self.assertNotIn("/berlin/2024/", sitemap)
+        self.assertNotIn("/berlin/2023/", sitemap)
+
+    def test_a_year_is_a_post_s_trip_not_its_date(self) -> None:
+        pages = redirect_pages([make_post("late", "2025-01-03", trip="2024")])
+
+        self.assertEqual([p.path for p in pages], ["2024/index.html", "2024/late/index.html"])
 
     def test_posts_have_no_previous_or_next_links(self) -> None:
-        for path in ("2023/old/index.html", "2024/a/index.html", "2024/b/index.html"):
+        for path in ("walks/old/index.html", "walks/a/index.html", "walks/b/index.html"):
             self.assertNotIn("post-nav", self.pages[path].content)
 
     def test_posts_use_the_wide_frame_and_the_lead_as_description(self) -> None:
-        page = self.pages["2024/a/index.html"]
+        page = self.pages["walks/a/index.html"]
 
         self.assertTrue(page.wide)
         self.assertEqual(page.description, "פתיח.")
@@ -671,8 +693,10 @@ class SitePagesTest(unittest.TestCase):
         self.assertEqual(page.title, "פארקים")
         self.assertIn("<h1>פארקים</h1>", parks)
         self.assertIn("2 פוסטים", parks)
-        self.assertLess(parks.index('href="../../2024/a/"'), parks.index('href="../../2023/old/"'))
-        self.assertNotIn("2024/b/", parks)
+        self.assertLess(
+            parks.index('href="../../walks/a/"'), parks.index('href="../../walks/old/"')
+        )
+        self.assertNotIn("walks/b/", parks)
         self.assertIn('<a href="../">כל הנושאים</a>', parks)
 
     def test_tag_index_lists_every_tag_with_its_count(self) -> None:
@@ -717,8 +741,9 @@ class SitePagesTest(unittest.TestCase):
         self.assertEqual(home.head, '<link rel="stylesheet" href="pagefind/pagefind-ui.css">')
 
     def test_home_without_posts_has_only_the_intro(self) -> None:
-        (home,) = site_pages(SITE, [])
+        home, *others = site_pages(SITE, [])
 
+        self.assertEqual([p.path for p in others], [f"{key}/index.html" for key in SITE.lines])
         self.assertNotIn("search", home.content)
         self.assertEqual(home.head, "")
 
@@ -826,36 +851,48 @@ class MetaTagsTest(unittest.TestCase):
         (page,) = (
             p
             for p in site_pages(SITE, [post], {("2024", "c"): (first, second)})
-            if p.path == "2024/c/index.html"
+            if p.path == "walks/c/index.html"
         )
 
-        self.assertEqual(page.image, Size("2024/c/02-1600.jpg", 1600, 1200))
+        self.assertEqual(page.image, Size("walks/c/02-1600.jpg", 1600, 1200))
         self.assertEqual(page.description, post.lead)
 
     def test_post_with_a_photo(self) -> None:
-        html = self.html("2024/a/index.html")
+        html = self.html("walks/a/index.html")
 
         self.assertIn('<meta name="description" content="פתיח.">', html)
         self.assertIn('<meta property="og:type" content="article">', html)
         self.assertIn('<meta property="og:title" content="עם &amp; תמונה">', html)
-        self.assertIn('<meta property="og:url" content="https://example.org/berlin/2024/a/">', html)
-        self.assertIn('<link rel="canonical" href="https://example.org/berlin/2024/a/">', html)
+        self.assertIn(
+            '<meta property="og:url" content="https://example.org/berlin/walks/a/">', html
+        )
+        self.assertIn('<link rel="canonical" href="https://example.org/berlin/walks/a/">', html)
         self.assertIn('<meta property="og:locale" content="he_IL">', html)
         self.assertIn(
-            '<meta property="og:image" content="https://example.org/berlin/2024/a/01-1600.jpg">',
+            '<meta property="og:image" content="https://example.org/berlin/walks/a/01-1600.jpg">',
             html,
         )
         self.assertIn('<meta property="og:image:width" content="1600">', html)
         self.assertIn('href="../../feed.xml"', html)
 
     def test_post_without_photos_has_no_image(self) -> None:
-        html = self.html("2024/b/index.html")
+        html = self.html("walks/b/index.html")
 
         self.assertNotIn("og:image", html)
         self.assertNotIn("twitter:card", html)
 
+    def test_a_redirect_page_has_a_canonical_link_to_its_target_and_noindex(self) -> None:
+        html = self.html("2024/a/index.html")
+
+        self.assertIn('<link rel="canonical" href="https://example.org/berlin/walks/a/">', html)
+        self.assertIn('<meta name="robots" content="noindex">', html)
+        self.assertIn('<meta http-equiv="refresh" content="0; url=../../walks/a/">', html)
+        self.assertNotIn("og:", html)
+
     def test_every_page_has_a_description_and_its_own_address(self) -> None:
         for path, page in self.pages.items():
+            if page.redirect_to is not None:
+                continue
             with self.subTest(page=path):
                 self.assertTrue(page.description)
                 html = self.html(path)
@@ -879,7 +916,7 @@ class FeedAndSitemapTest(unittest.TestCase):
         self.assertEqual(channel.findtext("link"), "https://example.org/berlin/")
         self.assertEqual(channel.findtext("language"), "he")
         self.assertEqual([i.findtext("title") for i in items], ["חדש", "ישן & טוב"])
-        self.assertEqual(items[1].findtext("link"), "https://example.org/berlin/2023/old/")
+        self.assertEqual(items[1].findtext("link"), "https://example.org/berlin/walks/old/")
         self.assertEqual(items[1].findtext("pubDate"), "Sun, 14 May 2023 00:00:00 +0000")
         self.assertEqual(items[1].findtext("description"), "פתיחה <ישנה>")
 
@@ -900,8 +937,12 @@ class FeedAndSitemapTest(unittest.TestCase):
             urls,
             [
                 "https://example.org/berlin/",
-                "https://example.org/berlin/2024/",
-                "https://example.org/berlin/2024/a/",
+                "https://example.org/berlin/walks/a/",
+                "https://example.org/berlin/start/",
+                "https://example.org/berlin/jewish/",
+                "https://example.org/berlin/nature/",
+                "https://example.org/berlin/art/",
+                "https://example.org/berlin/walks/",
             ],
         )
 

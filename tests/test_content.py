@@ -367,14 +367,22 @@ class ParsePostErrorTest(unittest.TestCase):
         self.assert_error(
             f"title: א\ndate: 2023-05-14\ntrip: 2023\n{GUIDE}---\n"
             "שורה\nראו [כאן](www.example.de)\n",
-            "link target must be a web address, mailto: or <trip>/<slug>",
+            "link target must be a web address, mailto: or a post's slug",
+            10,
+        )
+
+    def test_the_old_trip_and_slug_target_is_no_longer_accepted(self) -> None:
+        self.assert_error(
+            f"title: א\ndate: 2023-05-14\ntrip: 2023\n{GUIDE}---\n"
+            "שורה\nראו [כאן](2024/haus-der-liebe)\n",
+            "link target must be a web address, mailto: or a post's slug",
             10,
         )
 
     def test_good_link_targets(self) -> None:
         text = (
             f"title: א\ndate: 2023-05-14\ntrip: 2023\n{GUIDE}---\n"
-            "[אתר](https://a.de/) [מייל](mailto:a@b.de) [פוסט](2024/haus-der-liebe)\n"
+            "[אתר](https://a.de/) [מייל](mailto:a@b.de) [פוסט](haus-der-liebe)\n"
         )
 
         post = parse_post(text, PATH, slug="a")
@@ -463,24 +471,22 @@ class ReadFolderTest(unittest.TestCase):
         self.make("2023-05-14-tempelhof")
         self.make(
             "2024-07-28-later",
-            f"title: ב\ndate: 2024-07-28\ntrip: 2024\n{GUIDE}---\nראו [טמפלהוף](2023/tempelhof).\n",
+            f"title: ב\ndate: 2024-07-28\ntrip: 2024\n{GUIDE}---\nראו [טמפלהוף](tempelhof).\n",
         )
 
         posts = read_posts(self.root)
 
-        self.assertEqual(internal_links(posts[1]), [("2023", "tempelhof")])
+        self.assertEqual(internal_links(posts[1]), ["tempelhof"])
 
     def test_read_posts_rejects_a_link_to_a_missing_post(self) -> None:
         self.make(
             "2024-07-28-later",
-            f"title: ב\ndate: 2024-07-28\ntrip: 2024\n{GUIDE}---\nראו [טמפלהוף](2023/tempelhof).\n",
+            f"title: ב\ndate: 2024-07-28\ntrip: 2024\n{GUIDE}---\nראו [טמפלהוף](tempelhof).\n",
         )
 
         with self.assertRaises(PostError) as caught:
             read_posts(self.root)
-        self.assertIn(
-            "link to a post that does not exist: 2023/tempelhof", caught.exception.message
-        )
+        self.assertIn("link to a post that does not exist: tempelhof", caught.exception.message)
 
     def test_read_posts_checks_tags_when_given_the_known_ones(self) -> None:
         self.make("2023-05-14-tempelhof")

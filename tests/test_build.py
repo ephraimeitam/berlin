@@ -48,10 +48,9 @@ SITE = Site(
 )
 
 
-# Addresses the header and footer link to before the pages exist: the line pages and
-# "start" arrive in #43, the search page in #44, the about page in #45. Remove each
-# entry as its page lands.
-PENDING = {"start", "jewish", "nature", "art", "walks", "search", "about"}
+# Addresses the header, footer and articles link to before the pages exist: the search
+# page arrives in #44, the about page in #45. Remove each entry as its page lands.
+PENDING = {"search", "about"}
 
 
 class BuildTest(unittest.TestCase):
@@ -78,7 +77,7 @@ class BuildTest(unittest.TestCase):
             for p in self.output.rglob("*.html")
         }
 
-    def test_writes_home_trip_and_post_pages(self) -> None:
+    def test_writes_home_lines_articles_and_old_addresses(self) -> None:
         index = build(self.output, self.source, SITE)
 
         self.assertEqual(index, self.output / "index.html")
@@ -90,11 +89,19 @@ class BuildTest(unittest.TestCase):
                 "2024/boros/index.html",
                 "2024/haus-der-liebe/index.html",
                 "2024/index.html",
+                "art/index.html",
                 "index.html",
+                "jewish/index.html",
                 "map/index.html",
+                "nature/index.html",
+                "start/index.html",
                 "tags/art/index.html",
                 "tags/index.html",
                 "tags/parks/index.html",
+                "walks/boros/index.html",
+                "walks/haus-der-liebe/index.html",
+                "walks/index.html",
+                "walks/tempelhof/index.html",
             ],
         )
 
@@ -148,23 +155,127 @@ class BuildTest(unittest.TestCase):
         pages = self.pages()
 
         home = pages["index.html"]
-        post = pages["2023/tempelhof/index.html"]
+        post = pages["walks/tempelhof/index.html"]
         self.assertIn('<a href="./start/">מתחילים כאן</a>', home)
         self.assertIn('<a href="../../jewish/">ברלין היהודית</a>', post)
         self.assertIn('<a href="../../feed.xml">RSS</a>', post)
+
+    def redirect_target(self, path: str, html: str) -> Path:
+        match = re.search(r'<meta http-equiv="refresh" content="0; url=([^"]+)">', html)
+        assert match is not None, path
+        return (self.output / path).parent / match.group(1)
+
+    def test_every_old_address_redirects_to_a_page_that_exists(self) -> None:
+        build(self.output, self.source, SITE)
+        old = {path: html for path, html in self.pages().items() if path[:4] in ("2023", "2024")}
+
+        self.assertEqual(len(old), 5)
+        for path, html in old.items():
+            with self.subTest(page=path):
+                target = self.redirect_target(path, html).resolve()
+                if target.is_dir():
+                    target = target / "index.html"
+                self.assertTrue(target.is_file(), target)
+                self.assertIn('<meta name="robots" content="noindex">', html)
+                self.assertIn('<a href="', html.split("<main")[1])
+
+    def test_old_addresses_go_to_the_home_page_and_the_article(self) -> None:
+        build(self.output, self.source, SITE)
+        pages = self.pages()
+
+        trip = pages["2024/index.html"]
+        self.assertIn('content="0; url=../"', trip)
+        self.assertIn('<link rel="canonical" href="https://example.org/berlin/">', trip)
+        post = pages["2024/haus-der-liebe/index.html"]
+        self.assertIn('content="0; url=../../walks/haus-der-liebe/"', post)
+        self.assertIn(
+            '<link rel="canonical" href="https://example.org/berlin/walks/haus-der-liebe/">', post
+        )
+        self.assertIn('<a href="../../walks/haus-der-liebe/">', post)
+        self.assertNotIn("og:title", post)
+
+    def test_every_article_is_reachable_from_its_line_page(self) -> None:
+        build(self.output, self.source, SITE)
+        pages = self.pages()
+
+        for path in pages:
+            if not re.fullmatch(r"[a-z]+/[a-z-]+/index\.html", path) or path.startswith("tags/"):
+                continue
+            line, slug = path.split("/")[:2]
+            with self.subTest(article=path):
+                self.assertIn(f'href="../{line}/{slug}/"', pages[f"{line}/index.html"])
+
+    def test_a_line_page_lists_main_and_also_articles_with_filters_and_counts(self) -> None:
+        folder = self.source / "posts" / "2024-07-30-boros"
+        text = (folder / "post.txt").read_text(encoding="utf-8")
+        (folder / "post.txt").write_text(
+            text.replace("line: walks\n", "line: art\nalso: nature, walks\n").replace(
+                "kind: מקום", "kind: מדריך"
+            ),
+            encoding="utf-8",
+        )
+        build(self.output, self.source, SITE)
+        pages = self.pages()
+
+        walks = pages["walks/index.html"]
+        self.assertIn('href="../art/boros/"', walks)
+        self.assertIn('href="../walks/tempelhof/"', walks)
+        self.assertLess(walks.index("tempelhof"), walks.index("boros"), "main line first")
+        self.assertIn('href="../art/boros/"', pages["nature/index.html"])
+        self.assertNotIn("boros", pages["jewish/index.html"])
+        self.assertIn('<dd class="count">3</dd><dt>כתבות</dt>', walks)
+        self.assertIn('<dd class="count">1</dd><dt>מקום על המפה</dt>', walks)
+        self.assertIn('href="../map/?line=walks"', walks)
+        self.assertIn('<div class="filters" role="group" aria-label="סינון לפי סוג" hidden>', walks)
+        self.assertIn('<script src="../static/lines.js" defer></script>', walks)
+        for key in ("start", "jewish", "nature", "art"):
+            self.assertIn(f'href="../{key}/"', walks.split("עוד קווים")[1])
+        self.assertNotIn('href="../walks/"', walks.split("עוד קווים")[1])
+
+    def test_links_between_posts_use_the_slug_and_the_new_address(self) -> None:
+        folder = self.source / "posts" / "2024-07-28-haus-der-liebe"
+        text = (folder / "post.txt").read_text(encoding="utf-8")
+        (folder / "post.txt").write_text(
+            text.replace("תערוכה.", "ראו [בורוס](boros)."),
+            encoding="utf-8",
+        )
+        build(self.output, self.source, SITE)
+
+        self.assertIn(
+            '<a href="../../walks/boros/">בורוס</a>',
+            self.pages()["walks/haus-der-liebe/index.html"],
+        )
+
+    def test_a_link_to_a_missing_post_stops_the_build(self) -> None:
+        folder = self.source / "posts" / "2024-07-28-haus-der-liebe"
+        text = (folder / "post.txt").read_text(encoding="utf-8")
+        (folder / "post.txt").write_text(text.replace("תערוכה.", "[x](nowhere)"), encoding="utf-8")
+
+        with self.assertRaises(PostError):
+            build(self.output, self.source, SITE)
+
+    def test_articles_show_no_date_and_the_header_marks_the_current_line(self) -> None:
+        build(self.output, self.source, SITE)
+        pages = self.pages()
+
+        self.assertIn(
+            '<a href="../../walks/" aria-current="page">', pages["walks/boros/index.html"]
+        )
+        self.assertIn('<a href="../map/" aria-current="page">', pages["map/index.html"])
+        self.assertNotIn("<time", pages["walks/boros/index.html"])
 
     def test_text_is_escaped_and_urls_are_links(self) -> None:
         build(self.output, self.source, SITE)
         pages = self.pages()
 
-        tempelhof = pages["2023/tempelhof/index.html"]
+        tempelhof = pages["walks/tempelhof/index.html"]
         self.assertIn("3 &lt; 5 &amp; זול", tempelhof)
         self.assertIn('<a href="https://www.thf-berlin.de/" dir="ltr" rel="noopener">', tempelhof)
-        self.assertIn("&lt;b&gt;בורוס&lt;/b&gt;", pages["2024/boros/index.html"])
+        self.assertIn("&lt;b&gt;בורוס&lt;/b&gt;", pages["walks/boros/index.html"])
 
     def test_writes_resized_photos_beside_the_post(self) -> None:
         build(self.output, self.source, SITE)
-        folder = self.output / "2023" / "tempelhof"
+        folder = self.output / "walks" / "tempelhof"
 
         self.assertEqual(
             sorted(p.name for p in folder.iterdir()), ["01-1600.jpg", "01-800.jpg", "index.html"]
@@ -185,6 +296,7 @@ class BuildTest(unittest.TestCase):
 
         build(self.output, self.source, SITE)
 
+        self.assertFalse((self.output / "walks" / "boros").exists())
         self.assertFalse((self.output / "2024" / "boros").exists())
 
     def test_builds_a_home_page_without_posts(self) -> None:
@@ -192,7 +304,11 @@ class BuildTest(unittest.TestCase):
 
         build(self.output, self.source, SITE)
 
-        self.assertEqual(sorted(self.pages()), ["index.html"])
+        self.assertEqual(
+            sorted(self.pages()),
+            ["art/index.html", "index.html", "jewish/index.html", "nature/index.html"]
+            + ["start/index.html", "walks/index.html"],
+        )
 
     def test_a_broken_post_stops_the_build(self) -> None:
         (self.source / "posts" / "2024-07-30-boros" / "post.txt").write_text(
@@ -208,11 +324,11 @@ class BuildTest(unittest.TestCase):
 
         art = pages["tags/art/index.html"]
         self.assertLess(
-            art.index('href="../../2024/haus-der-liebe/"'),
-            art.index('href="../../2023/tempelhof/"'),
+            art.index('href="../../walks/haus-der-liebe/"'),
+            art.index('href="../../walks/tempelhof/"'),
         )
         self.assertNotIn("boros", art)
-        self.assertIn('href="../../tags/parks/"', pages["2023/tempelhof/index.html"])
+        self.assertIn('href="../../tags/parks/"', pages["walks/tempelhof/index.html"])
         self.assertIn('href="tags/"', pages["index.html"])
 
     def test_every_map_pin_links_to_a_post_and_leaflet_is_published(self) -> None:
@@ -247,9 +363,13 @@ class BuildTest(unittest.TestCase):
             loc.text for loc in sitemap.iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")
         }
         pages = {
-            "https://example.org/berlin/" + path.removesuffix("index.html") for path in self.pages()
+            "https://example.org/berlin/" + path.removesuffix("index.html")
+            for path, html in self.pages().items()
+            if 'name="robots"' not in html
         }
         self.assertEqual(urls, pages)
+        self.assertNotIn("https://example.org/berlin/2024/", urls)
+        self.assertIn("https://example.org/berlin/walks/", urls)
 
     def test_an_unknown_tag_stops_the_build(self) -> None:
         (self.source / "posts" / "2024-07-30-boros" / "post.txt").write_text(
