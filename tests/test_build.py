@@ -115,7 +115,7 @@ class BuildTest(unittest.TestCase):
             for href in re.findall(r'(?:href|src)="([^"]+)"', html):
                 if href.startswith(("http:", "https:", "mailto:")):
                     continue
-                target = (page.parent / href).resolve()
+                target = (page.parent / href.split("?")[0].split("#")[0]).resolve()
                 if target.relative_to(self.output.resolve()).as_posix().rstrip("/") in PENDING:
                     continue
                 if target.is_dir():

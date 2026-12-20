@@ -3,11 +3,15 @@ import json
 import re
 import unittest
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
-from berlin.content import Place, Post
+from berlin.content import Fact, Place, Post
 from berlin.images import Photo, Size
 from berlin.render import (
     Page,
+    Related,
+    checked_label,
+    cover_photo,
     feed_xml,
     footer_links,
     format_text,
@@ -18,8 +22,10 @@ from berlin.render import (
     isolate_latin,
     map_content,
     opening,
+    photo_gallery,
     photo_list,
     post_content,
+    related_posts,
     render_page,
     root,
     site_pages,
@@ -39,7 +45,10 @@ SITE = Site(
     author="אפרים",
     intro=("שלום",),
     url="https://example.org/berlin/",
-    tags={"פארקים": "parks", "שכונות": "neighbourhoods"},
+    tags={"פארקים": "parks", "שכונות": "neighbourhoods", "אגמים": "lakes", "טבע": "nature"},
+    lines=REAL_SITE.lines,
+    kinds=REAL_SITE.kinds,
+    author_line="שורה על המחבר.",
 )
 
 
@@ -51,6 +60,13 @@ def make_post(
     paragraphs: tuple[str, ...] = ("טקסט",),
     tags: tuple[str, ...] = (),
     places: tuple[Place, ...] = (),
+    line: str = "walks",
+    also: tuple[str, ...] = (),
+    kind: str = "מקום",
+    area: str | None = None,
+    facts: tuple[Fact, ...] = (),
+    photos: tuple[Path, ...] = (),
+    cover: str | None = None,
 ) -> Post:
     day = datetime.date.fromisoformat(date)
     return Post(
@@ -61,11 +77,15 @@ def make_post(
         tags=tags,
         places=places,
         paragraphs=paragraphs,
-        photos=(),
-        line="walks",
-        kind="מקום",
+        photos=photos,
+        line=line,
+        also=also,
+        kind=kind,
         lead="פתיח.",
         checked="2024-07",
+        area=area,
+        facts=facts,
+        cover=cover,
     )
 
 
@@ -209,56 +229,265 @@ class PostContentTest(unittest.TestCase):
             tags=("פארקים",),
         )
 
-        html = post_content(post, None, None, tag_names=SITE.tags)
+        html = post_content(post, SITE)
 
         self.assertIn("<h1>טמפלהוף</h1>", html)
-        self.assertIn('<time datetime="2024-07-28">28 ביולי 2024</time>', html)
-        self.assertIn('<a href="../">ברלין 2024</a>', html)
         self.assertIn("<p>אחת\nשורה</p>\n<p>שתיים</p>", html)
         self.assertIn('<ul class="tags" aria-label="נושאים" data-pagefind-ignore>', html)
         self.assertIn('<li><a href="../../tags/parks/">פארקים</a></li>', html)
         self.assertNotIn("post-nav", html)
+        self.assertNotIn("הפוסט הבא", html)
 
-    def test_previous_and_next_link_to_sibling_folders(self) -> None:
-        html = post_content(
-            make_post("b", "2024-07-29"),
-            make_post("a", "2024-07-28", title="קודם"),
-            make_post("c", "2024-07-30", title="הבא"),
+    def test_shows_the_line_kind_lead_author_and_checked_month(self) -> None:
+        post = make_post("a", "2024-07-28", line="jewish", also=("nature",), kind="מדריך")
+
+        html = post_content(post, SITE)
+
+        self.assertIn('<a href="../../jewish/">ברלין היהודית</a> ‹ מדריך', html)
+        self.assertIn('<p class="lead">פתיח.</p>', html)
+        self.assertIn('<span class="mark line-jewish"', html)
+        self.assertIn('<span class="mark line-nature"', html)
+        self.assertIn("ברלין היהודית · אגמים, יערות וטבע", html)
+        self.assertIn("<span>אפרים</span>", html)
+        self.assertIn("נבדק בשטח ביולי 2024", html)
+
+    def test_no_publication_date_anywhere(self) -> None:
+        post = make_post(
+            "a",
+            "2024-07-28",
+            places=(Place("X", 52.0, 13.0),),
+            facts=(Fact("משך", "שעה"),),
+            tags=("פארקים",),
         )
+        other = make_post("b", "2023-05-14")
 
-        self.assertIn('<a class="prev" href="../a/" rel="prev">', html)
-        self.assertIn('<a class="next" href="../c/" rel="next">', html)
+        html = post_content(post, SITE, related=[Related(other, None)])
+
+        for forbidden in ("<time", "2024-07-28", "28 ביולי", "2023-05-14", "14 במאי", "datetime"):
+            self.assertNotIn(forbidden, html)
+
+    def test_checked_label_names_the_month(self) -> None:
+        self.assertEqual(checked_label("2026-07"), "נבדק בשטח ביולי 2026")
+        self.assertEqual(checked_label("2025-01"), "נבדק בשטח בינואר 2025")
 
     def test_search_indexes_only_the_title_and_text(self) -> None:
-        html = post_content(
-            make_post("b", "2024-07-29", tags=("פארקים",)),
-            make_post("a", "2024-07-28"),
-            None,
-            tag_names=SITE.tags,
+        post = make_post(
+            "b",
+            "2024-07-29",
+            tags=("פארקים",),
+            places=(Place("X", 52.0, 13.0),),
+            facts=(Fact("משך", "שעה"),),
         )
 
-        self.assertIn("<article data-pagefind-body>", html)
-        self.assertIn('<p class="meta" data-pagefind-ignore>', html)
+        html = post_content(post, SITE, related=[Related(make_post("a", "2024-07-28"), None)])
+
+        self.assertIn('<article class="article line-walks" data-pagefind-body>', html)
+        self.assertIn('<p class="byline" data-pagefind-ignore>', html)
         self.assertIn('<ul class="tags" aria-label="נושאים" data-pagefind-ignore>', html)
-        self.assertIn('aria-label="פוסטים נוספים בנסיעה" data-pagefind-ignore>', html)
+        for part in ("facts", "places-box", "related"):
+            self.assertRegex(html, rf'class="[^"]*{part}[^"]*"[^>]* data-pagefind-ignore')
+        self.assertIn('<aside class="author-box" data-pagefind-ignore>', html)
 
     def test_search_skips_photos_and_their_alt_text(self) -> None:
         photo = Photo((Size("01-800.jpg", 800, 600),))
 
-        self.assertIn('<ul class="photos" data-pagefind-ignore="all">', photo_list([photo]))
+        self.assertIn('<div class="gallery" data-pagefind-ignore="all">', photo_gallery([photo]))
 
     def test_escapes_the_title(self) -> None:
-        html = post_content(make_post("x", "2024-07-28", title="<script>"), None, None)
+        html = post_content(make_post("x", "2024-07-28", title="<script>"), SITE)
 
         self.assertIn("&lt;", html)
         self.assertNotIn("<script", html)
+
+    def test_facts_box_has_the_facts_then_the_area(self) -> None:
+        post = make_post(
+            "a",
+            "2024-07-28",
+            facts=(Fact("משך", "2–5 שעות"), Fact("מתחילים", "S3 · Heerstraße")),
+            area="גרונוולד",
+        )
+
+        html = post_content(post, SITE)
+
+        self.assertIn('<h2 id="facts-title">בקצרה</h2>', html)
+        self.assertIn('<dt>משך</dt><dd><bdi dir="ltr">2–5</bdi> שעות</dd>', html)
+        self.assertIn('<dd><bdi dir="ltr">S3</bdi> · <bdi dir="ltr">Heerstraße</bdi></dd>', html)
+        self.assertLess(html.index("מתחילים"), html.index("<dt>אזור</dt><dd>גרונוולד</dd>"))
+
+    def test_a_number_range_in_a_fact_reads_left_to_right(self) -> None:
+        post = make_post("a", "2024-07-28", facts=(Fact("משך", "2–5 שעות"),))
+
+        self.assertIn('<dd><bdi dir="ltr">2–5</bdi> שעות</dd>', post_content(post, SITE))
+
+    def test_no_facts_box_without_facts_or_area(self) -> None:
+        self.assertNotIn("בקצרה", post_content(make_post("a", "2024-07-28"), SITE))
+
+    def test_places_box_lists_places_and_links_to_the_map_without_tiles(self) -> None:
+        post = make_post("a", "2024-07-28", places=(Place("Teufelsberg", 52.4977, 13.243),))
+
+        html = post_content(post, SITE)
+
+        self.assertIn('<li><bdi dir="ltr">Teufelsberg</bdi></li>', html)
+        self.assertIn('href="../../map/?article=a"', html)
+        for loaded in ("leaflet", "openstreetmap", "<script", 'id="map"'):
+            self.assertNotIn(loaded, html.lower())
+
+    def test_no_places_box_without_places(self) -> None:
+        self.assertNotIn("places-box", post_content(make_post("a", "2024-07-28"), SITE))
+
+    def test_author_box_has_the_first_name_a_line_and_the_about_link(self) -> None:
+        html = post_content(make_post("a", "2024-07-28"), SITE)
+
+        self.assertIn("<strong>אפרים</strong> שורה על המחבר.", html)
+        self.assertIn('<a href="../../about/">עוד עליי</a>', html)
+
+
+class StopsTest(unittest.TestCase):
+    PARAGRAPHS = ("פתיחה", "## הר השטן", "טקסט א", "טקסט ב", "## רציף 17", "טקסט ג")
+
+    def test_a_walks_headings_are_numbered_stops(self) -> None:
+        post = make_post("a", "2024-07-28", kind="מסלול", paragraphs=self.PARAGRAPHS)
+
+        html = post_content(post, SITE)
+
+        self.assertIn('<ol class="stops">', html)
+        self.assertEqual(html.count("<li>\n<h2>"), 2)
+        self.assertIn("<li>\n<h2>הר השטן</h2>\n<p>טקסט א</p>\n<p>טקסט ב</p>\n</li>", html)
+        self.assertLess(html.index("<p>פתיחה</p>"), html.index('<ol class="stops">'))
+
+    def test_other_kinds_have_no_stops(self) -> None:
+        for kind in ("מקום", "מדריך", "טיפ"):
+            with self.subTest(kind=kind):
+                post = make_post("a", "2024-07-28", kind=kind, paragraphs=self.PARAGRAPHS)
+
+                html = post_content(post, SITE)
+
+                self.assertNotIn("stops", html)
+                self.assertIn("<h2>הר השטן</h2>", html)
+
+    def test_a_walk_without_headings_has_no_list(self) -> None:
+        post = make_post("a", "2024-07-28", kind="מסלול")
+
+        self.assertNotIn("<ol", post_content(post, SITE))
+
+    def test_the_article_carries_its_lines_class_for_the_colour(self) -> None:
+        post = make_post("a", "2024-07-28", kind="מסלול", line="nature")
+
+        self.assertIn('class="article line-nature"', post_content(post, SITE))
+
+
+class RelatedTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.me = make_post("me", "2024-07-20", line="walks", also=("jewish",), tags=("אגמים",))
+
+    def slugs(self, *others: Post) -> list[str]:
+        return [p.slug for p in related_posts(self.me, [self.me, *others])]
+
+    def test_never_includes_the_article_itself(self) -> None:
+        self.assertEqual(self.slugs(), [])
+
+    def test_the_same_main_line_comes_first(self) -> None:
+        shared_line = make_post("walk-old", "2020-01-01", line="walks")
+        shared_also = make_post("jew-new", "2025-01-01", line="jewish")
+
+        self.assertEqual(self.slugs(shared_also, shared_line), ["walk-old", "jew-new"])
+
+    def test_then_shared_lines_then_shared_tags(self) -> None:
+        by_line = make_post("by-line", "2020-01-01", line="jewish")
+        by_tag = make_post("by-tag", "2025-01-01", line="art", tags=("אגמים",))
+        both = make_post("both", "2021-01-01", line="art", also=("walks",), tags=("אגמים",))
+
+        self.assertEqual(self.slugs(by_tag, by_line, both), ["both", "by-line", "by-tag"])
+
+    def test_within_a_group_more_shared_tags_then_newer_then_slug(self) -> None:
+        me = make_post("me", "2024-07-20", line="walks", tags=("אגמים", "טבע"))
+        two = make_post("two", "2020-01-01", line="walks", tags=("אגמים", "טבע"))
+        new = make_post("new", "2024-01-01", line="walks")
+        old_b = make_post("old-b", "2019-01-01", line="walks")
+        old_a = make_post("old-a", "2019-01-01", line="walks")
+
+        ranked = related_posts(me, [old_b, new, me, old_a, two])
+
+        self.assertEqual([p.slug for p in ranked], ["two", "new", "old-a"])
+
+    def test_at_most_three(self) -> None:
+        others = [make_post(f"p{i}", f"2024-01-0{i}", line="walks") for i in range(1, 6)]
+
+        self.assertEqual(len(related_posts(self.me, others)), 3)
+
+    def test_unrelated_articles_are_left_out(self) -> None:
+        self.assertEqual(self.slugs(make_post("far", "2024-01-01", line="art")), [])
+
+    def test_the_order_does_not_depend_on_the_input_order(self) -> None:
+        others = [make_post(f"p{i}", f"2024-01-0{i}", line="walks") for i in range(1, 5)]
+
+        self.assertEqual(
+            related_posts(self.me, others), related_posts(self.me, list(reversed(others)))
+        )
+
+    def test_cards_link_to_the_article_and_show_line_title_and_cover(self) -> None:
+        other = make_post("other", "2023-05-14", title="שלאכטנזה", line="nature")
+        cover = Photo((Size("01-800.jpg", 800, 600),))
+
+        html = post_content(self.me, SITE, related=[Related(other, cover)])
+
+        self.assertIn('<a href="../../2023/other/"><img src="../../2023/other/01-800.jpg"', html)
+        self.assertIn("אגמים, יערות וטבע", html)
+        self.assertIn('<span class="card-title">שלאכטנזה</span>', html)
+
+    def test_no_related_section_when_there_are_none(self) -> None:
+        self.assertNotIn("related", post_content(self.me, SITE))
+
+
+class GalleryTest(unittest.TestCase):
+    def photos(self, n: int) -> list[Photo]:
+        return [
+            Photo((Size(f"{i:02}-800.jpg", 800, 600), Size(f"{i:02}-1600.jpg", 1600, 1200)))
+            for i in range(1, n + 1)
+        ]
+
+    def test_the_cover_comes_first_then_two_more(self) -> None:
+        html = photo_gallery(self.photos(5), cover=2)
+
+        grid = html.split("</ul>")[0]
+        self.assertLess(grid.index("03-800.jpg"), grid.index("01-800.jpg"))
+        self.assertEqual(grid.count("<li>"), 3)
+        self.assertNotIn("04-800.jpg", grid)
+
+    def test_the_rest_open_under_all_n_photos(self) -> None:
+        html = photo_gallery(self.photos(9))
+
+        self.assertIn("<summary>כל 9 התמונות</summary>", html)
+        self.assertIn('alt="תמונה 4 מתוך 9"', html)
+        self.assertIn('<a href="09-1600.jpg">', html)
+
+    def test_three_or_fewer_photos_have_no_all_photos_control(self) -> None:
+        for n in (1, 2, 3):
+            self.assertNotIn("summary", photo_gallery(self.photos(n)))
+
+    def test_only_the_cover_loads_at_once(self) -> None:
+        html = photo_gallery(self.photos(5))
+
+        self.assertEqual(html.count("loading="), 4)
+        self.assertNotIn("loading=", html.split("</li>")[0])
+
+    def test_cover_photo_uses_the_named_file_else_the_first(self) -> None:
+        paths = (Path("01.jpg"), Path("02.jpg"))
+        photos = self.photos(2)
+
+        self.assertIs(cover_photo(make_post("a", "2024-07-28", photos=paths), photos), photos[0])
+        self.assertIs(
+            cover_photo(make_post("a", "2024-07-28", photos=paths, cover="02.jpg"), photos),
+            photos[1],
+        )
+        self.assertIsNone(cover_photo(make_post("a", "2024-07-28"), []))
 
 
 class HeadingRenderTest(unittest.TestCase):
     def test_a_heading_paragraph_becomes_an_h2_and_the_rest_stays_a_paragraph(self) -> None:
         post = make_post("a", "2024-07-28", paragraphs=("פתיחה", "## הר השטן", "טקסט"))
 
-        html = post_content(post, None, None)
+        html = post_content(post, SITE)
 
         self.assertIn("<p>פתיחה</p>\n<h2>הר השטן</h2>\n<p>טקסט</p>", html)
         self.assertNotIn("##", html)
@@ -266,7 +495,7 @@ class HeadingRenderTest(unittest.TestCase):
     def test_a_heading_is_escaped_and_isolates_latin_runs(self) -> None:
         post = make_post("a", "2024-07-28", paragraphs=("## Teufelsberg & <b>",))
 
-        html = post_content(post, None, None)
+        html = post_content(post, SITE)
 
         self.assertIn(
             '<h2><bdi dir="ltr">Teufelsberg</bdi> &amp; &lt;<bdi dir="ltr">b</bdi>&gt;</h2>', html
@@ -275,7 +504,7 @@ class HeadingRenderTest(unittest.TestCase):
     def test_a_hash_inside_a_paragraph_stays_text(self) -> None:
         post = make_post("a", "2024-07-28", paragraphs=("זה # לא כותרת",))
 
-        self.assertIn("<p>זה # לא כותרת</p>", post_content(post, None, None))
+        self.assertIn("<p>זה # לא כותרת</p>", post_content(post, SITE))
 
     def test_the_description_skips_headings(self) -> None:
         post = make_post("a", "2024-07-28", paragraphs=("## כותרת", "פתיחה. עוד."))
@@ -294,7 +523,7 @@ class PhotoListTest(unittest.TestCase):
         html = photo_list(self.photos)
 
         self.assertIn('srcset="01-800.jpg 800w, 01-1600.jpg 1600w"', html)
-        self.assertIn('sizes="(min-width: 40rem) 20rem, 100vw"', html)
+        self.assertIn('sizes="(min-width: 40rem) 25vw, 100vw"', html)
         self.assertIn('src="01-800.jpg"', html)
         self.assertIn('width="800" height="600"', html)
         self.assertIn('srcset="02-600.jpg 600w"', html)
@@ -318,7 +547,7 @@ class PhotoListTest(unittest.TestCase):
         self.assertIn('alt="תמונה 2 מתוך 2"', html)
 
     def test_post_without_photos_has_no_photo_list(self) -> None:
-        self.assertNotIn("photos", post_content(make_post("a", "2024-07-28"), None, None))
+        self.assertNotIn("gallery", post_content(make_post("a", "2024-07-28"), SITE))
 
 
 class GroupTagsTest(unittest.TestCase):
@@ -424,9 +653,16 @@ class SitePagesTest(unittest.TestCase):
         self.assertLess(trip.index('href="a/"'), trip.index('href="b/"'))
         self.assertNotIn("old", trip)
 
-    def test_previous_and_next_stay_within_the_trip(self) -> None:
-        self.assertNotIn("post-nav", self.pages["2023/old/index.html"].content)
-        self.assertIn('href="../b/"', self.pages["2024/a/index.html"].content)
+    def test_posts_have_no_previous_or_next_links(self) -> None:
+        for path in ("2023/old/index.html", "2024/a/index.html", "2024/b/index.html"):
+            self.assertNotIn("post-nav", self.pages[path].content)
+
+    def test_posts_use_the_wide_frame_and_the_lead_as_description(self) -> None:
+        page = self.pages["2024/a/index.html"]
+
+        self.assertTrue(page.wide)
+        self.assertEqual(page.description, "פתיח.")
+        self.assertFalse(self.pages["index.html"].wide)
 
     def test_tag_page_lists_its_posts_newest_first_across_trips(self) -> None:
         page = self.pages["tags/parks/index.html"]
@@ -582,10 +818,24 @@ class MetaTagsTest(unittest.TestCase):
     def html(self, path: str) -> str:
         return render_page(TEMPLATE, self.pages[path], SITE)
 
+    def test_preview_image_is_the_cover_and_the_description_the_lead(self) -> None:
+        first = Photo((Size("01-800.jpg", 800, 600), Size("01-1600.jpg", 1600, 1200)))
+        second = Photo((Size("02-800.jpg", 800, 600), Size("02-1600.jpg", 1600, 1200)))
+        post = make_post("c", "2024-07-30", photos=(Path("01.jpg"), Path("02.jpg")), cover="02.jpg")
+
+        (page,) = (
+            p
+            for p in site_pages(SITE, [post], {("2024", "c"): (first, second)})
+            if p.path == "2024/c/index.html"
+        )
+
+        self.assertEqual(page.image, Size("2024/c/02-1600.jpg", 1600, 1200))
+        self.assertEqual(page.description, post.lead)
+
     def test_post_with_a_photo(self) -> None:
         html = self.html("2024/a/index.html")
 
-        self.assertIn('<meta name="description" content="טקסט &lt;ראשון&gt;">', html)
+        self.assertIn('<meta name="description" content="פתיח.">', html)
         self.assertIn('<meta property="og:type" content="article">', html)
         self.assertIn('<meta property="og:title" content="עם &amp; תמונה">', html)
         self.assertIn('<meta property="og:url" content="https://example.org/berlin/2024/a/">', html)

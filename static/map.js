@@ -1,4 +1,5 @@
 // The map page (#29): a pin for every place, each linking to its post.
+// With ?article=<slug> (#42) only that article's places are shown.
 // Place data is written into the page by the build; tiles come from OpenStreetMap.
 (function () {
   "use strict";
@@ -8,6 +9,22 @@
     return;
   }
   var places = JSON.parse(data.textContent);
+  // An article links here with ?article=<slug> to show only its own places.
+  var only = new URLSearchParams(location.search).get("article");
+  var chosen = places.filter(function (place) {
+    return place.slug === only;
+  });
+  if (chosen.length) {
+    places = chosen;
+    var note = document.createElement("p");
+    note.className = "map-filter";
+    note.append("מוצגים רק המקומות של ", places[0].post, ". ");
+    var all = document.createElement("a");
+    all.href = location.pathname;
+    all.textContent = "כל המקומות";
+    note.append(all);
+    element.before(note);
+  }
   var accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
 
   var map = L.map(element, { scrollWheelZoom: false });
@@ -40,5 +57,5 @@
       .addTo(map);
     bounds.push([place.lat, place.lon]);
   });
-  map.fitBounds(bounds, { padding: [24, 24] });
+  map.fitBounds(bounds, { padding: [24, 24], maxZoom: 16 });
 })();
