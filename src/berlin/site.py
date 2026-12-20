@@ -33,6 +33,7 @@ class Site:
     tags: Mapping[str, str] = field(default_factory=dict)
     lines: Mapping[str, Line] = field(default_factory=dict)
     kinds: tuple[str, ...] = ()
+    author_line: str = ""
 
 
 SITE = Site(
@@ -98,4 +99,6 @@ SITE = Site(
         ),
     },
     kinds=("מקום", "מסלול", "מדריך", "טיפ"),
+    # One line for the author box under an article; from the approved sketch (#42).
+    author_line="נוסע לברלין בכל קיץ מאז 2018, ומחפש את הסיפורים שמאחורי המקומות.",
 )

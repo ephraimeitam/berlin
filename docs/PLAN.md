@@ -79,7 +79,7 @@ The layout of these pages follows the design sketches approved on 20 December 20
 | Home             | `/`                    | A headline over a large photo, "מתחילים כאן", the four lines, a featured walk, more articles, the map, a short about, and (later) the offer |
 | Start here       | `/start/`              | The practical guides: transport, where to stay, tours        |
 | Line             | `/jewish/`             | The line's intro, its counts, its articles filtered by kind, links to the other lines |
-| Article          | `/jewish/haus-der-liebe/` | Line, kind and area; title, lead, "checked on" month; photos; text (a walk's headings are numbered stops); an "in short" box of facts; its places, linked to the map page; related articles; the author box |
+| Article          | `/jewish/haus-der-liebe/` | Line, kind and area; title, lead, "checked on" month; photos; text (a walk's headings are numbered stops); an "in short" box of facts; its places, linked to the map page (`/map/?article=<slug>` shows only them); related articles (same main line first, then shared lines and tags); the author box |
 | About            | `/about/`              | Who I am, why I write, and my email for questions and trip planning; the footer links to it as "אודות וקשר" |
 | Search           | `/search/`             | The Pagefind search; the search button in the header opens it |
 | Tags             | `/tags/`               | Every tag with its post count; secondary, linked from articles |

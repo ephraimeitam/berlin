@@ -20,7 +20,6 @@ Argument (optional): page paths to check, e.g. `/ /2024/ /2024/haus-der-liebe/`.
 **Direction and alignment**
 
 - Text starts at the right edge. The site name is at the top right.
-- Previous / next: the older post is on the right with an arrow pointing right (→), the newer one on the left with an arrow pointing left (←).
 - Lists and tags flow from the right.
 
 **Header and footer (every page)**
@@ -30,6 +29,15 @@ Argument (optional): page paths to check, e.g. `/ /2024/ /2024/haus-der-liebe/`.
 - Headings and the site name are in Frank Ruhl Libre (serif), text in Heebo: confirm with `document.fonts` that the faces loaded from `static/fonts/` and nothing was requested from another host (network panel).
 - Footer: the name, the tagline "מדריך אישי לברלין, בעברית", "נכתב על ידי אפרים", and the links "מתחילים כאן", "מפה", "אודות וקשר" and "RSS", each at least 44px high.
 - Links to pages that do not exist yet (see `PENDING` in `tests/test_build.py`) are expected to 404 until their issue lands; any other dead link is a defect.
+
+**Article pages (check a walk, a place and a guide: `/2026/teufelsberg/`, `/2024/haus-der-liebe/`, `/2024/public-transport/`)**
+
+- Above the title: the main line (linked) and the kind, at the start (right) edge. Under the lead: the colour marks, line names, the author's first name and "נבדק בשטח ב<month> <year>". No publication date anywhere.
+- Photos: on desktop the cover is large at the right with two photos in a column at its left; on a phone they are stacked at full width. "כל N התמונות" (only when there are more than three) opens the rest; each photo opens at full size.
+- On desktop the text is at the right and the "בקצרה" and places boxes at the left; on a phone "בקצרה" comes first, then the text, then the places box. Number ranges such as "2–5 שעות" read 2 then 5 from the left.
+- A walk's headings are numbered stops, the circles at the right edge of the text with the vertical line in the line's colour running down through them; other kinds have plain headings.
+- "פתחו במפה" opens `/map/?article=<slug>` with only that article's places and a "כל המקומות" link; the article page itself loads no map script and no tiles.
+- Author box with the first name and the "עוד עליי" link; three related articles with a cover, a colour mark and the line name; no previous / next links.
 
 **Mixed-direction text**
 

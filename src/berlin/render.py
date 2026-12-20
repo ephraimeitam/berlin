@@ -21,9 +21,15 @@ MAP_TITLE = "מפה"
 DESCRIPTION_LENGTH = 160
 FEED_LENGTH = 300
 
-# The photo grid is the full screen width on a phone and two columns of a 40rem
-# column from 40rem up (static/style.css), so a photo is never shown wider than this.
-PHOTO_SIZES = "(min-width: 40rem) 20rem, 100vw"
+# An article shows its cover large and two more photos beside it from 62rem up, one
+# above another on a phone; the rest open under "all N photos" in a grid of columns at
+# least 15rem wide (static/style.css). A photo is never shown wider than these sizes.
+COVER_SIZES = "(min-width: 62rem) 50rem, 100vw"
+GRID_SIZES = "(min-width: 62rem) 25rem, 100vw"
+PHOTO_SIZES = "(min-width: 40rem) 25vw, 100vw"
+WALK = "מסלול"
+FIRST_PHOTOS = 3
+RELATED = 3
 
 PhotosByPost = Mapping[tuple[str, str], Sequence[Photo]]
 
@@ -47,6 +53,10 @@ HEBREW_MONTHS = (
 # the multiplication and division signs).
 LATIN = r"A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f"
 LATIN_RUN = re.compile(f"[{LATIN}][{LATIN}0-9 ,.'’-]*[{LATIN}0-9]|[{LATIN}]")
+
+# A range of numbers such as "2–5". Between digits a dash is neutral, so inside Hebrew
+# text it can show as "5–2"; the run is isolated left to right.
+NUMBER_RANGE = re.compile(r"\d+(?:\s?[–-]\s?\d+)+")
 
 # Web addresses end at whitespace, quotes, angle brackets or Hebrew letters;
 # trailing punctuation belongs to the sentence, not the address.
@@ -77,6 +87,7 @@ class Page:
     description: str = ""
     image: Size | None = None
     kind: str = "website"
+    wide: bool = False
 
 
 @dataclass(frozen=True)
@@ -117,6 +128,18 @@ def isolate_latin(text: str) -> str:
         parts.append(f'<bdi dir="ltr">{escape(match.group(0))}</bdi>')
         end = match.end()
     parts.append(escape(text[end:]))
+    return "".join(parts)
+
+
+def isolate_fact(text: str) -> str:
+    """Like ``isolate_latin``, and number ranges such as "2–5" read left to right too."""
+    parts: list[str] = []
+    end = 0
+    for match in NUMBER_RANGE.finditer(text):
+        parts.append(isolate_latin(text[end : match.start()]))
+        parts.append(f'<bdi dir="ltr">{escape(match.group(0))}</bdi>')
+        end = match.end()
+    parts.append(isolate_latin(text[end:]))
     return "".join(parts)
 
 
@@ -319,6 +342,7 @@ def render_page(template: str, page: Page, site: Site) -> str:
         title=escape(title),
         meta=meta_tags(page, site),
         root=site_root,
+        main_class="wrap wrap-wide" if page.wide else "wrap",
         head=page.head,
         header_links=header_links(site, site_root),
         footer_links=footer_links(site, site_root),
@@ -357,23 +381,27 @@ def site_pages(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = 
                 description=f"{count_posts(len(trip.posts))} מהנסיעה לברלין ב-{trip.year}",
             )
         )
-        for i, post in enumerate(trip.posts):
-            previous = trip.posts[i - 1] if i > 0 else None
-            following = trip.posts[i + 1] if i + 1 < len(trip.posts) else None
+        for post in trip.posts:
             post_photos = photos.get((post.trip, post.slug), ())
+            cover = cover_photo(post, post_photos)
             image = None
-            if post_photos:
-                largest = post_photos[0].largest
+            if cover:
+                largest = cover.largest
                 image = Size(f"{post_url(post)}{largest.file}", largest.width, largest.height)
+            related = [
+                Related(other, cover_photo(other, photos.get((other.trip, other.slug), ())))
+                for other in related_posts(post, posts)
+            ]
             pages.append(
                 Page(
                     f"{post_url(post)}index.html",
-                    post_content(post, previous, following, post_photos, site.tags),
+                    post_content(post, site, post_photos, related),
                     depth=2,
                     title=post.title,
-                    description=opening(post),
+                    description=post.lead,
                     image=image,
                     kind="article",
+                    wide=True,
                 )
             )
     tags = group_tags(posts)
@@ -491,6 +519,7 @@ def map_places(posts: Sequence[Post]) -> list[dict[str, object]]:
             "lat": place.lat,
             "lon": place.lon,
             "post": post.title,
+            "slug": post.slug,
             "href": f"../{post_url(post)}",
         }
         for post in posts
@@ -523,42 +552,198 @@ def map_content(posts: Sequence[Post]) -> str:
     )
 
 
+@dataclass(frozen=True)
+class Related:
+    """A related article for a card: the post and its cover photo, if it has photos."""
+
+    post: Post
+    cover: Photo | None
+
+
+def checked_label(checked: str) -> str:
+    """``2026-07`` as "נבדק בשטח ביולי 2026" (decision 20)."""
+    year, month = checked.split("-")
+    return f"נבדק בשטח ב{HEBREW_MONTHS[int(month) - 1]} {year}"
+
+
+def line_names(post: Post, site: Site) -> list[str]:
+    """The names of the article's lines, the main one first."""
+    return [site.lines[key].name for key in (post.line, *post.also)]
+
+
+def related_posts(post: Post, posts: Sequence[Post], limit: int = RELATED) -> list[Post]:
+    """Articles to read next, in a fixed order.
+
+    Those with the same main line come first. Within each group, more shared lines
+    (main or also), then more shared tags, then the newer post, then the slug. An
+    article with no line and no tag in common is never related.
+    """
+    lines = {post.line, *post.also}
+    tags = set(post.tags)
+
+    def rank(other: Post) -> tuple[bool, int, int, int, str]:
+        shared_lines = len(lines & {other.line, *other.also})
+        shared_tags = len(tags & set(other.tags))
+        return (
+            other.line != post.line,
+            -shared_lines,
+            -shared_tags,
+            -other.date.toordinal(),
+            other.slug,
+        )
+
+    candidates = [
+        other
+        for other in posts
+        if other.slug != post.slug
+        and (other.line == post.line or lines & {other.line, *other.also} or tags & set(other.tags))
+    ]
+    return sorted(candidates, key=rank)[:limit]
+
+
+def cover_photo(post: Post, photos: Sequence[Photo]) -> Photo | None:
+    """The photo for cards and link previews: ``cover`` if given, else the first."""
+    if not photos:
+        return None
+    return photos[cover_index(post)]
+
+
+def _mark(line: str) -> str:
+    return f'<span class="mark line-{escape(line)}" aria-hidden="true"></span>'
+
+
 def post_content(
     post: Post,
-    previous: Post | None,
-    following: Post | None,
+    site: Site,
     photos: Sequence[Photo] = (),
-    tag_names: Mapping[str, str] | None = None,
+    related: Sequence[Related] = (),
 ) -> str:
-    """The post's page. ``tag_names`` gives each of its tags' address names."""
-    meta = (
-        f'<time datetime="{post.date.isoformat()}">{hebrew_date(post.date)}</time>'
-        f' · <a href="../">{escape(trip_title(post.trip))}</a>'
-    )
-    body = "\n".join(_block(p) for p in post.paragraphs)
+    """The article's page, as in the approved sketch (docs/PLAN.md §4, Article).
+
+    It shows the article's lines, kind and "checked on" month, never a publication
+    date (decision 20). Search indexes the title and text only (``data-pagefind-body``
+    on the article, ``data-pagefind-ignore`` on everything else).
+    """
+    main = site.lines[post.line]
+    names = " · ".join(escape(name) for name in line_names(post, site))
+    marks = "".join(_mark(key) for key in (post.line, *post.also))
+    walk = post.kind == WALK
     parts = [
-        # Search indexes the title and text only (data-pagefind-body / -ignore).
-        "<article data-pagefind-body>",
-        f'<header class="post-header">\n<h1>{isolate_latin(post.title)}</h1>\n'
-        f'<p class="meta" data-pagefind-ignore>{meta}</p>\n</header>',
-        f'<div class="post-body">\n{body}\n</div>',
+        f'<article class="article line-{post.line}" data-pagefind-body>',
+        '<header class="article-header">',
+        f'<p class="crumbs" data-pagefind-ignore><a href="../../{post.line}/">'
+        f"{escape(main.name)}</a> ‹ {escape(post.kind)}</p>",
+        f"<h1>{isolate_latin(post.title)}</h1>",
+        f'<p class="lead">{isolate_latin(post.lead)}</p>',
+        '<p class="byline" data-pagefind-ignore>'
+        f'<span class="marks">{marks}</span><span>{names}</span>'
+        f"<span>{escape(site.author)}</span>"
+        f"<span>{checked_label(post.checked)}</span></p>",
+        "</header>",
     ]
     if photos:
-        parts.append(photo_list(photos))
+        parts.append(photo_gallery(photos, cover_index(post)))
+    parts.append('<div class="article-layout">')
+    parts.append(f'<div class="post-body">\n{_body(post, walk)}\n</div>')
+    facts = _facts(post)
+    if facts:
+        parts.append(facts)
+    if post.places:
+        parts.append(_places_box(post))
+    parts.append("</div>")
     if post.tags:
-        parts.append(_tag_list(post.tags, tag_names or {}, "../../"))
-    if previous or following:
-        links = []
-        if previous:
-            links.append(_nav_link(previous, "prev", "→ הפוסט הקודם"))
-        if following:
-            links.append(_nav_link(following, "next", "הפוסט הבא ←"))
-        parts.append(
-            '<nav class="post-nav" aria-label="פוסטים נוספים בנסיעה" data-pagefind-ignore>\n'
-            f"{''.join(links)}\n</nav>"
-        )
+        parts.append(_tag_list(post.tags, site.tags, "../../"))
+    parts.append(_author_box(site))
     parts.append("</article>")
+    if related:
+        parts.append(_related_section(related, site))
     return "\n".join(parts)
+
+
+def cover_index(post: Post) -> int:
+    """The position of the cover among the post's photos."""
+    names = [path.name for path in post.photos]
+    return names.index(post.cover) if post.cover in names else 0
+
+
+def _body(post: Post, walk: bool) -> str:
+    """The text. In a walk each heading starts a numbered stop; elsewhere headings
+    are plain."""
+    if not walk:
+        return "\n".join(_block(p) for p in post.paragraphs)
+    intro: list[str] = []
+    stops: list[list[str]] = []
+    for paragraph in post.paragraphs:
+        if is_heading(paragraph):
+            stops.append([_block(paragraph)])
+        elif stops:
+            stops[-1].append(_block(paragraph))
+        else:
+            intro.append(_block(paragraph))
+    html = "\n".join(intro)
+    if stops:
+        items = "\n".join(f"<li>\n{chr(10).join(stop)}\n</li>" for stop in stops)
+        html += f'\n<ol class="stops">\n{items}\n</ol>'
+    return html.strip()
+
+
+def _facts(post: Post) -> str:
+    """The "בקצרה" box: the article's facts, then its area."""
+    rows = [(fact.label, fact.value) for fact in post.facts]
+    if post.area:
+        rows.append(("אזור", post.area))
+    if not rows:
+        return ""
+    items = "\n".join(
+        f"<dt>{isolate_latin(label)}</dt><dd>{isolate_fact(value)}</dd>" for label, value in rows
+    )
+    return (
+        '<section class="box facts" aria-labelledby="facts-title" data-pagefind-ignore>\n'
+        f'<h2 id="facts-title">בקצרה</h2>\n<dl>\n{items}\n</dl>\n</section>'
+    )
+
+
+def _places_box(post: Post) -> str:
+    """The article's places, and a link to the map page showing only them. The map
+    itself, and its tiles, are on that page, not here (decision 14)."""
+    items = "".join(f'<li><bdi dir="ltr">{escape(place.name)}</bdi></li>' for place in post.places)
+    return (
+        '<section class="box places-box" aria-labelledby="places-title" data-pagefind-ignore>\n'
+        f'<h2 id="places-title">מקומות בכתבה</h2>\n<ul>{items}</ul>\n'
+        f'<a class="box-link" href="../../map/?article={escape(post.slug)}">פתחו במפה</a>\n'
+        "</section>"
+    )
+
+
+def _author_box(site: Site) -> str:
+    return (
+        '<aside class="author-box" data-pagefind-ignore>\n'
+        f"<p><strong>{escape(site.author)}</strong> {escape(site.author_line)} "
+        '<a href="../../about/">עוד עליי</a></p>\n</aside>'
+    )
+
+
+def _related_section(related: Sequence[Related], site: Site) -> str:
+    cards = []
+    for item in related:
+        post = item.post
+        href = f"../../{post_url(post)}"
+        image = ""
+        if item.cover:
+            small = item.cover.sizes[0]
+            image = (
+                f'<img src="{escape(href + small.file)}" width="{small.width}" '
+                f'height="{small.height}" loading="lazy" decoding="async" alt="">'
+            )
+        cards.append(
+            f'<li><a href="{escape(href)}">{image}'
+            f'<span class="card-line">{_mark(post.line)}{escape(site.lines[post.line].name)}</span>'
+            f'<span class="card-title">{isolate_latin(post.title)}</span></a></li>'
+        )
+    return (
+        '<section class="related" aria-labelledby="related-title" data-pagefind-ignore>\n'
+        f'<h2 id="related-title">לקרוא הלאה</h2>\n<ul>\n{chr(10).join(cards)}\n</ul>\n</section>'
+    )
 
 
 def _block(paragraph: str) -> str:
@@ -568,24 +753,53 @@ def _block(paragraph: str) -> str:
     return f"<p>{format_text(paragraph)}</p>"
 
 
-def photo_list(photos: Sequence[Photo]) -> str:
-    """The post's photos; each opens at its largest size when tapped.
+def photo_gallery(photos: Sequence[Photo], cover: int = 0) -> str:
+    """The cover large with two more beside it (one above another on a phone); the
+    rest open under "all N photos". Each photo opens at its largest size when tapped.
+    """
+    order = [cover, *(i for i in range(len(photos)) if i != cover)]
+    ordered = [photos[i] for i in order]
+    shown = ordered[:FIRST_PHOTOS]
+    total = len(ordered)
+    html = ['<div class="gallery" data-pagefind-ignore="all">']
+    html.append(photo_list(shown, total=total, sizes=(COVER_SIZES, GRID_SIZES), css="photo-grid"))
+    if total > FIRST_PHOTOS:
+        html.append(
+            f'<details class="more-photos">\n<summary>כל {total} התמונות</summary>\n'
+            + photo_list(ordered[FIRST_PHOTOS:], start=FIRST_PHOTOS + 1, total=total)
+            + "\n</details>"
+        )
+    html.append("</div>")
+    return "\n".join(html)
 
-    The first loads at once, the rest only when scrolled near.
+
+def photo_list(
+    photos: Sequence[Photo],
+    start: int = 1,
+    total: int | None = None,
+    sizes: str | tuple[str, str] = PHOTO_SIZES,
+    css: str = "photos",
+) -> str:
+    """Photos as a list; each opens at its largest size when tapped.
+
+    ``start`` is the number of the first one among ``total``. Only the very first
+    loads at once, the rest only when scrolled near. ``sizes`` is the ``sizes``
+    attribute, or one for the first photo and one for the others.
     """
     items = []
-    total = len(photos)
-    for number, photo in enumerate(photos, start=1):
+    total = total or len(photos)
+    for number, photo in enumerate(photos, start=start):
         small, large = photo.sizes[0], photo.largest
         srcset = ", ".join(f"{escape(s.file)} {s.width}w" for s in photo.sizes)
         lazy = ' loading="lazy"' if number > 1 else ""
+        size = sizes if isinstance(sizes, str) else sizes[0 if number == start else 1]
         items.append(
             f'<li><a href="{escape(large.file)}">'
-            f'<img src="{escape(small.file)}" srcset="{srcset}" sizes="{PHOTO_SIZES}"'
+            f'<img src="{escape(small.file)}" srcset="{srcset}" sizes="{size}"'
             f' width="{small.width}" height="{small.height}"{lazy} decoding="async"'
             f' alt="תמונה {number} מתוך {total}"></a></li>'
         )
-    return '<ul class="photos" data-pagefind-ignore="all">\n' + "\n".join(items) + "\n</ul>"
+    return f'<ul class="{css}" data-count="{len(photos)}">\n' + "\n".join(items) + "\n</ul>"
 
 
 def _tag_list(tags: Iterable[str], tag_names: Mapping[str, str], site_root: str) -> str:
@@ -594,13 +808,6 @@ def _tag_list(tags: Iterable[str], tag_names: Mapping[str, str], site_root: str)
         for tag in tags
     )
     return f'<ul class="tags" aria-label="{TAGS_TITLE}" data-pagefind-ignore>{items}</ul>'
-
-
-def _nav_link(post: Post, rel: str, label: str) -> str:
-    return (
-        f'<a class="{rel}" href="../{escape(post.slug)}/" rel="{rel}">'
-        f'<span class="label">{label}</span><span>{isolate_latin(post.title)}</span></a>'
-    )
 
 
 def _card(href: str, title: str, meta: str) -> str:
