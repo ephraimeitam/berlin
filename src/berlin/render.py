@@ -13,11 +13,12 @@ from xml.sax.saxutils import escape as xml_escape
 
 from berlin.content import HEADING_MARK, INTERNAL_TARGET, LABELLED_LINK, Post, is_heading
 from berlin.images import Photo, Size
-from berlin.site import Site
+from berlin.site import Offer, Site
 
 LATEST_POSTS = 5
 TAGS_TITLE = "נושאים"
 MAP_TITLE = "מפה"
+ABOUT_TITLE = "אודות"
 # Link previews show about this many characters of a description.
 DESCRIPTION_LENGTH = 160
 FEED_LENGTH = 300
@@ -362,14 +363,20 @@ def render_page(template: str, page: Page, site: Site) -> str:
 KIND_PLURALS = {"מקום": "מקומות", "מסלול": "מסלולים", "מדריך": "מדריכים", "טיפ": "טיפים"}
 
 
-def site_pages(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = None) -> list[Page]:
-    """Every page of the site: home, one per line, one per article at
+def site_pages(
+    site: Site,
+    posts: Sequence[Post],
+    photos: PhotosByPost | None = None,
+    about_photo: Photo | None = None,
+) -> list[Page]:
+    """Every page of the site: home, search, about, one per line, one per article at
     ``/<line>/<slug>/``, the tag index, one per tag, the map when any post has places,
     and the redirect pages for the old ``/<year>/`` and ``/<year>/<slug>/`` addresses
     (decision 21).
 
     ``photos`` holds each post's resized photos, keyed by (trip, slug). Every tag a
-    post uses must be in ``site.tags``.
+    post uses must be in ``site.tags``. ``about_photo`` is the author's photo, written
+    into ``about/``; the about page and the home page's about section show it.
     """
     photos = photos or {}
     post_urls = {post.slug: post_url(post) for post in posts}
@@ -381,7 +388,7 @@ def site_pages(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = 
     pages = [
         Page(
             "index.html",
-            home_content(site, posts, photos),
+            home_content(site, posts, photos, about_photo),
             depth=0,
             description=site.hero_line or (summary(site.intro[0]) if site.intro else site.tagline),
             image=hero,
@@ -394,6 +401,23 @@ def site_pages(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = 
             title="חיפוש",
             head='<link rel="stylesheet" href="../pagefind/pagefind-ui.css">',
             description="חיפוש בכל הכתבות באתר",
+        ),
+        Page(
+            "about/index.html",
+            about_content(site, about_photo),
+            depth=1,
+            title=ABOUT_TITLE,
+            description=site.about_lead or site.author_line,
+            image=(
+                Size(
+                    f"about/{about_photo.largest.file}",
+                    about_photo.largest.width,
+                    about_photo.largest.height,
+                )
+                if about_photo
+                else None
+            ),
+            full=True,
         ),
     ]
     for post in sorted(posts, key=lambda p: (p.date, p.slug)):
@@ -555,11 +579,18 @@ def map_sketch(posts: Sequence[Post]) -> str:
     )
 
 
-def home_content(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = None) -> str:
+def home_content(
+    site: Site,
+    posts: Sequence[Post],
+    photos: PhotosByPost | None = None,
+    about_photo: Photo | None = None,
+) -> str:
     """The home page, as in the approved sketch (docs/PLAN.md §4, Home): a headline over
     a large photo, "מתחילים כאן", the lines as cards, a featured article, three more,
-    the map, and a short about. A section whose settings in ``site.py`` are empty is
-    left out. A slug or photo named there that does not exist raises ``ValueError``.
+    the map, a short about (with ``about_photo``, when there is one) and the offer. A
+    section whose settings in ``site.py`` are empty is left out; so is the offer until
+    one is set (decision 22). A slug or photo named there that does not exist raises
+    ``ValueError``.
     """
     photos = photos or {}
     parts = []
@@ -613,12 +644,79 @@ def home_content(site: Site, posts: Sequence[Post], photos: PhotosByPost | None 
         )
     if site.about_title and site.intro:
         text = "\n".join(f"<p>{isolate_latin(p)}</p>" for p in site.intro)
+        image = _about_image(site, about_photo, "about/", "11rem") if about_photo else ""
         parts.append(
-            '<section class="wrap wrap-wide home-about">\n<p class="eyebrow">מי כותב</p>\n'
+            f'<section class="wrap wrap-wide home-about">\n{image}<div>\n'
+            '<p class="eyebrow">מי כותב</p>\n'
             f"<h2>{escape(site.about_title)}</h2>\n{text}\n"
-            '<a class="more-link" href="about/">עוד עליי</a>\n</section>'
+            '<a class="more-link" href="about/">עוד עליי</a>\n</div>\n</section>'
         )
+    if site.offer:
+        parts.append(offer_section(site.offer))
     return "\n".join(parts)
+
+
+def offer_section(offer: Offer) -> str:
+    """The reserved slot for the offer (decision 22), on the home page only. Its link
+    is relative to the site root or a full address; a root-absolute one (``/...``)
+    would break under /berlin/ and raises ``ValueError``."""
+    if offer.href.startswith("/"):
+        raise ValueError(f"site.py: the offer's link '{offer.href}' must not start with '/'")
+    return (
+        '<section class="wrap wrap-wide home-offer">\n<div class="offer">\n<div>\n'
+        f"<h2>{isolate_latin(offer.title)}</h2>\n<p>{isolate_latin(offer.text)}</p>\n"
+        f'</div>\n<a class="button button-ink" href="{escape(offer.href)}">'
+        f"{isolate_latin(offer.label)}</a>\n</div>\n</section>"
+    )
+
+
+def about_content(site: Site, photo: Photo | None = None) -> str:
+    """The about page, as in the approved sketch (docs/PLAN.md §4, About): the author's
+    photo when there is one, the title and lead, why the site exists, and a "כתבו לי"
+    box with a ``mailto:`` link to ``site.email``, left out while no address is set. An
+    address that is not an email address raises ``ValueError``."""
+    if site.email and not re.fullmatch(EMAIL, site.email):
+        raise ValueError(f"site.py: '{site.email}' is not an email address")
+    image = _about_image(site, photo, "", "20rem") if photo else ""
+    lead = (
+        f'<p class="about-lead">{isolate_latin(site.about_lead)}</p>\n' if site.about_lead else ""
+    )
+    why = ""
+    if site.about_why:
+        text = "\n".join(f"<p>{isolate_latin(p)}</p>" for p in site.about_why)
+        why = f'<div class="about-why">\n<h2>למה האתר הזה</h2>\n{text}\n</div>\n'
+    write = ""
+    if site.email:
+        address = escape(site.email)
+        write = (
+            '<aside class="write-to-me" aria-labelledby="write-to-me">\n'
+            '<p class="eyebrow">כתבו לי</p>\n'
+            '<h2 id="write-to-me">שאלה על ברלין? עזרה בתכנון הטיול?</h2>\n'
+            "<p>אשמח לשמוע מכם, לענות ולעזור לבנות טיול שמתאים לכם.</p>\n"
+            f'<a class="button button-yellow" href="mailto:{address}" dir="ltr">{address}</a>\n'
+            "</aside>\n"
+        )
+    body = (
+        f'<section class="wrap wrap-wide about-body">\n{why}{write}</section>'
+        if why or write
+        else ""
+    )
+    return (
+        f'<section class="wrap wrap-wide about-intro">\n{image}<div>\n'
+        f'<p class="eyebrow">{ABOUT_TITLE}</p>\n'
+        f"<h1>{escape(site.about_title or ABOUT_TITLE)}</h1>\n{lead}</div>\n</section>\n{body}"
+    )
+
+
+def _about_image(site: Site, photo: Photo, folder: str, width: str) -> str:
+    """The author's photo, its files in ``folder`` relative to the page."""
+    srcset = ", ".join(f"{escape(folder + size.file)} {size.width}w" for size in photo.sizes)
+    small = photo.sizes[0]
+    return (
+        f'<img class="about-photo" src="{escape(folder + small.file)}" srcset="{srcset}" '
+        f'sizes="{width}" width="{small.width}" height="{small.height}" loading="lazy" '
+        f'decoding="async" alt="{escape(site.author)}">\n'
+    )
 
 
 def _hero(site: Site, posts: Sequence[Post], photos: PhotosByPost) -> str:

@@ -57,6 +57,7 @@ src/berlin/                 the build package
   render.py                 fill the template (pure, tested)
   images.py                 resize photos with Pillow
   build.py                  entry point: posts/ -> _site/
+about/                      optional: my photo for the about page (#45)
 templates/                  page.html and its partials
 static/                     style.css, favicon, map.js, leaflet/ (Leaflet's files and licence), fonts/ (the two fonts and their licence)
 tests/                      unittest
@@ -76,11 +77,11 @@ The layout of these pages follows the design sketches approved on 20 December 20
 
 | Page             | URL                    | Contents                                                     |
 | ---------------- | ---------------------- | ------------------------------------------------------------ |
-| Home             | `/`                    | A headline over a large photo, "מתחילים כאן", the four lines, a featured walk, more articles, the map, a short about, and (later) the offer. The photo, the featured article, the three more and the about text are set in `src/berlin/site.py` (`hero_photo`, `featured`, `more`, `intro`); a line's card photo defaults to the cover of its first article with photos and can be set with `Line.photo`. A name that does not exist stops the build |
+| Home             | `/`                    | A headline over a large photo, "מתחילים כאן", the four lines, a featured walk, more articles, the map, a short about, and (later) the offer. The offer's slot renders only when `offer` is set in `src/berlin/site.py` (an `Offer`: title, text, button label and link); it is `None` until the offer is defined (#45). The photo, the featured article, the three more and the about text are set in `src/berlin/site.py` (`hero_photo`, `featured`, `more`, `intro`); a line's card photo defaults to the cover of its first article with photos and can be set with `Line.photo`. A name that does not exist stops the build |
 | Start here       | `/start/`              | The practical guides: transport, where to stay, tours        |
 | Line             | `/jewish/`             | A band in the line's colour with its badge, name, intro and counts; its articles as cards (main line or `also`), filtered by kind with buttons that need JavaScript; a link to the map showing only its places (`/map/?line=jewish`); links to the other lines |
 | Article          | `/jewish/haus-der-liebe/` | Line, kind and area; title, lead, "checked on" month; photos; text (a walk's headings are numbered stops); an "in short" box of facts; its places, linked to the map page (`/map/?article=<slug>` shows only them); related articles (same main line first, then shared lines and tags); the author box |
-| About            | `/about/`              | Who I am, why I write, and my email for questions and trip planning; the footer links to it as "אודות וקשר" |
+| About            | `/about/`              | Who I am, why I write, and my email for questions and trip planning; the footer links to it as "אודות וקשר", the home page's about section as "עוד עליי". The text and the address are set in `src/berlin/site.py` (`about_lead`, `about_why`, `email`); while `email` is empty the "כתבו לי" box is left out. My photo is the first image in `about/` beside `posts/`, resized like the posts' photos; without one the page shows no picture (#45) |
 | Search           | `/search/`             | The Pagefind search; the search button in the header opens it |
 | Tags             | `/tags/`               | Every tag with its post count; secondary, linked from articles |
 | Tag              | `/tags/lakes/`         | Every article with that tag                                  |
@@ -243,7 +244,7 @@ Adapted from the `wedding` project where they fit; each arrives with the issue t
 
 ## 10. Open questions
 
-- Which email address the about page shows. It is public, so it will get spam; an address kept for the site is safer than a personal one. Needed for issue 26.
+- Which email address the about page shows. It is public, so it will get spam; an address kept for the site is safer than a personal one. The page was built without one (#45): set `email` in `src/berlin/site.py` and the "כתבו לי" box appears.
 - The offer (decision 22): what exactly is sold and its price. Decided before the home-page slot is filled.
 
 The site's name (#12), how I am named (#8) and the fonts and dates (M4) are decisions in §3. The intro text and the lines' intros are drafts in `src/berlin/site.py`, to be edited freely.

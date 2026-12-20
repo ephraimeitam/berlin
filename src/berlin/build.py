@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from berlin.content import PostError, read_posts
+from berlin.content import PHOTO_SUFFIXES, PostError, read_posts
 from berlin.images import Photo, process_photo
 from berlin.render import feed_xml, post_url, render_page, site_pages, sitemap_xml
 from berlin.site import SITE, Site
@@ -21,7 +21,8 @@ def build(output: Path = DEFAULT_OUTPUT, source: Path = DEFAULT_SOURCE, site: Si
     ``source`` is the folder holding ``posts/``, ``templates/`` and ``static/``.
     ``output`` is emptied first, so pages of removed posts do not linger. Resized
     photos are cached in ``source/.cache/photos`` and reused while unchanged.
-    A post may use only the tags in ``site.tags``.
+    A post may use only the tags in ``site.tags``. The first image in ``source/about/``,
+    if any, is the author's photo on the about page.
     """
     resolved_source = source.resolve()
     resolved_output = output.resolve()
@@ -46,7 +47,16 @@ def build(output: Path = DEFAULT_OUTPUT, source: Path = DEFAULT_SOURCE, site: Si
             for number, path in enumerate(post.photos, start=1)
         )
 
-    pages = site_pages(site, posts, photos)
+    about_photo = None
+    about = sorted(
+        path
+        for path in (source / "about").glob("*")
+        if path.is_file() and path.suffix.lower() in PHOTO_SUFFIXES
+    )
+    if about:
+        about_photo = process_photo(about[0], output / "about", "author", cache)
+
+    pages = site_pages(site, posts, photos, about_photo)
     for page in pages:
         target = output / page.path
         target.parent.mkdir(parents=True, exist_ok=True)

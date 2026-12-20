@@ -23,6 +23,18 @@ class Line:
 
 
 @dataclass(frozen=True)
+class Offer:
+    """The offer on the home page (decision 22): a title, a sentence and a button.
+    ``href`` is relative to the site root (such as ``about/``) or a full ``https:`` or
+    ``mailto:`` address."""
+
+    title: str
+    text: str
+    label: str
+    href: str
+
+
+@dataclass(frozen=True)
 class Site:
     """``url`` is the site's full address, ending in a slash; link previews, the feed
     and the sitemap need absolute addresses. ``tags`` maps every tag a post may use
@@ -34,7 +46,13 @@ class Site:
     ``hero_photo``, a (slug, file name) pair naming a photo of an article;
     ``featured`` is the slug of the featured article and ``more`` the slugs of the
     three under "עוד מקומות שאהבתי". ``intro`` is the text of the short about section,
-    under ``about_title``. A slug or photo that does not exist stops the build."""
+    under ``about_title``. A slug or photo that does not exist stops the build.
+
+    The about page (#45): ``about_lead`` under its title, ``about_why`` the paragraphs
+    under "למה האתר הזה", and ``email`` the address in its "כתבו לי" box, set only here;
+    while it is empty the box is left out. The photo of the author is the first image in
+    the ``about/`` folder beside ``posts/``; without one no picture is shown. ``offer``
+    fills the reserved slot on the home page; while it is ``None`` the slot is empty."""
 
     name: str
     tagline: str
@@ -51,6 +69,10 @@ class Site:
     featured: str = ""
     more: tuple[str, ...] = ()
     about_title: str = ""
+    about_lead: str = ""
+    about_why: tuple[str, ...] = ()
+    email: str = ""
+    offer: Offer | None = None
 
 
 SITE = Site(
@@ -70,6 +92,19 @@ SITE = Site(
     featured="teufelsberg",
     more=("boros", "fraenkelufer", "schlachtensee"),
     about_title="נעים מאוד, אפרים",
+    # The about page's copy is from the approved sketch (#45), for the author to edit.
+    about_lead="מאז 2018 אני נוסע לברלין בכל קיץ, לשבוע עד שלושה. כל ביקור אני מגלה עוד "
+    "שכבה של העיר הזאת, ומאז שהתחלתי לכתוב עליה קשה לי להפסיק.",
+    about_why=(
+        "את ההמלצות כתבתי קודם בקבוצת מטיילים בפייסבוק. שם הן נקברו בפיד אחרי כמה ימים. "
+        "כאן הן מסודרות לפי מה שמעניין אתכם: ברלין היהודית, אגמים ויערות, אמנות, "
+        "ומסלולים בשכונות.",
+        "כל מקום באתר ביקרתי בו בעצמי, ובכל כתבה כתוב מתי בדקתי אותו לאחרונה.",
+    ),
+    # Public on the about page. Still to be chosen (docs/PLAN.md §10); empty hides the box.
+    email="",
+    # The offer (decision 22) is not defined yet, so its slot on the home page stays empty.
+    offer=None,
     url="https://ephraimeitam.github.io/berlin/",
     # A new tag needs a line here, or the build stops (docs/PLAN.md §5).
     tags={
