@@ -30,7 +30,7 @@ def build(output: Path = DEFAULT_OUTPUT, source: Path = DEFAULT_SOURCE, site: Si
 
     template = (source / "templates" / "page.html").read_text(encoding="utf-8")
     posts_root = source / "posts"
-    posts = read_posts(posts_root, site.tags) if posts_root.is_dir() else []
+    posts = read_posts(posts_root, site.tags, site.lines, site.kinds) if posts_root.is_dir() else []
 
     if output.exists():
         shutil.rmtree(output)

@@ -4,9 +4,12 @@ import unittest
 from pathlib import Path
 
 from berlin.content import (
+    Fact,
     Place,
+    Post,
     PostError,
     internal_links,
+    is_heading,
     parse_post,
     read_post,
     read_posts,
@@ -29,8 +32,25 @@ places: Schillerkiez | 52.4775, 13.4235
 """
 
 
-def parse(text: str) -> object:
+LINES = {"start", "jewish", "nature", "art", "walks"}
+KINDS = {"מקום", "מסלול", "מדריך", "טיפ"}
+BASE = "title: א\ndate: 2024-07-28\ntrip: 2024\n"
+
+
+def parse(text: str) -> Post:
     return parse_post(text, PATH, slug="tempelhof")
+
+
+def parse_guide(header: str, body: str = "טקסט\n", photos: tuple[Path, ...] = ()) -> Post:
+    """Parse a post with ``header`` after the three required keys, checking lines and kinds."""
+    return parse_post(
+        f"{BASE}{header}---\n{body}",
+        PATH,
+        slug="tempelhof",
+        photos=photos,
+        known_lines=LINES,
+        known_kinds=KINDS,
+    )
 
 
 class ParsePostTest(unittest.TestCase):
@@ -74,6 +94,158 @@ class ParsePostTest(unittest.TestCase):
         )
 
         self.assertEqual(post.title, "ברלין: יום ראשון")
+
+
+GUIDE_HEADER = """\
+line: walks
+also: jewish, nature
+kind: מסלול
+area: גרונוולד
+lead: תל שנבנה מהריסות העיר.
+fact: משך | 2–5 שעות
+fact: מתחילים | S3 · Heerstraße
+checked: 2026-07
+cover: 02.jpg
+"""
+
+
+class GuideFieldsTest(unittest.TestCase):
+    def test_reads_every_new_field(self) -> None:
+        photos = (Path("01.jpg"), Path("02.jpg"))
+
+        post = parse_guide(GUIDE_HEADER, photos=photos)
+
+        self.assertEqual(post.line, "walks")
+        self.assertEqual(post.also, ("jewish", "nature"))
+        self.assertEqual(post.kind, "מסלול")
+        self.assertEqual(post.area, "גרונוולד")
+        self.assertEqual(post.lead, "תל שנבנה מהריסות העיר.")
+        self.assertEqual(post.facts, (Fact("משך", "2–5 שעות"), Fact("מתחילים", "S3 · Heerstraße")))
+        self.assertEqual(post.checked, "2026-07")
+        self.assertEqual(post.cover, "02.jpg")
+
+    def test_every_new_field_is_optional(self) -> None:
+        post = parse_guide("")
+
+        self.assertIsNone(post.line)
+        self.assertEqual(post.also, ())
+        self.assertIsNone(post.kind)
+        self.assertIsNone(post.area)
+        self.assertIsNone(post.lead)
+        self.assertEqual(post.facts, ())
+        self.assertIsNone(post.checked)
+        self.assertIsNone(post.cover)
+
+    def test_lines_and_kinds_are_not_checked_without_the_known_ones(self) -> None:
+        post = parse(f"{BASE}line: anything\nkind: whatever\n---\nט\n")
+
+        self.assertEqual((post.line, post.kind), ("anything", "whatever"))
+
+    def test_also_is_a_comma_list_and_may_have_one_line(self) -> None:
+        post = parse_guide("line: walks\nalso: art\n")
+
+        self.assertEqual(post.also, ("art",))
+
+    def test_fact_value_may_contain_a_bar(self) -> None:
+        post = parse_guide("fact: כניסה | חינם | ביום ראשון\n")
+
+        self.assertEqual(post.facts, (Fact("כניסה", "חינם | ביום ראשון"),))
+
+    def test_every_kind_and_line_is_accepted(self) -> None:
+        for line in LINES:
+            for kind in KINDS:
+                with self.subTest(line=line, kind=kind):
+                    post = parse_guide(f"line: {line}\nkind: {kind}\n")
+                    self.assertEqual((post.line, post.kind), (line, kind))
+
+    def test_checked_months(self) -> None:
+        for month in ("2026-01", "2026-12"):
+            with self.subTest(month=month):
+                self.assertEqual(parse_guide(f"checked: {month}\n").checked, month)
+
+
+class GuideFieldErrorTest(unittest.TestCase):
+    def assert_error(self, header: str, message: str, line: int) -> None:
+        with self.assertRaises(PostError) as caught:
+            parse_guide(header, photos=(Path("01.jpg"),))
+        self.assertIn(message, caught.exception.message)
+        self.assertEqual(caught.exception.line, line)
+        self.assertEqual(caught.exception.path, PATH)
+
+    def test_unknown_line(self) -> None:
+        self.assert_error("line: food\n", "unknown line 'food'", 4)
+
+    def test_unknown_line_in_also(self) -> None:
+        self.assert_error("line: walks\nalso: art, food\n", "unknown line 'food'", 5)
+
+    def test_also_repeating_the_main_line(self) -> None:
+        self.assert_error("line: walks\nalso: art, walks\n", "repeats the main line 'walks'", 5)
+
+    def test_also_listing_a_line_twice(self) -> None:
+        self.assert_error("line: walks\nalso: art, art\n", "more than once", 5)
+
+    def test_also_without_a_line(self) -> None:
+        self.assert_error("also: art\n", "'also' needs a 'line'", 4)
+
+    def test_unknown_kind(self) -> None:
+        self.assert_error("kind: מסעדה\n", "unknown kind 'מסעדה'", 4)
+
+    def test_fact_without_a_value(self) -> None:
+        self.assert_error("fact: משך |\n", "fact must be 'label | value'", 4)
+
+    def test_fact_without_a_label(self) -> None:
+        self.assert_error("fact: | 2 שעות\n", "fact must be 'label | value'", 4)
+
+    def test_fact_without_a_bar(self) -> None:
+        self.assert_error("fact: משך 2 שעות\n", "fact must be 'label | value'", 4)
+
+    def test_malformed_checked(self) -> None:
+        for value in ("2026", "2026-13", "2026-00", "2026-7", "2026-07-18", "יולי 2026"):
+            with self.subTest(value=value):
+                self.assert_error(f"checked: {value}\n", "checked must be a year and month", 4)
+
+    def test_cover_not_in_the_folder(self) -> None:
+        self.assert_error("cover: 09.jpg\n", "cover '09.jpg' is not a photo", 4)
+
+    def test_cover_in_a_post_without_photos(self) -> None:
+        with self.assertRaises(PostError) as caught:
+            parse_guide("cover: 01.jpg\n")
+        self.assertIn("is not a photo", caught.exception.message)
+
+    def test_empty_values(self) -> None:
+        for key in ("line", "also", "kind", "area", "lead", "checked", "cover"):
+            with self.subTest(key=key):
+                self.assert_error(f"{key}:\n", f"'{key}' is empty", 4)
+
+    def test_a_repeated_single_field(self) -> None:
+        self.assert_error("lead: א\nlead: ב\n", "'lead' appears more than once", 5)
+
+
+class HeadingTest(unittest.TestCase):
+    def test_a_line_starting_with_two_hashes_is_a_paragraph_of_its_own(self) -> None:
+        post = parse_guide("", "פתיחה\n\n## הר השטן\nטקסט תחת הכותרת\n")
+
+        self.assertEqual(post.paragraphs, ("פתיחה", "## הר השטן", "טקסט תחת הכותרת"))
+        self.assertEqual([is_heading(p) for p in post.paragraphs], [False, True, False])
+
+    def test_a_heading_in_the_middle_of_a_paragraph_splits_it(self) -> None:
+        post = parse_guide("", "אחת\nשתיים\n## כותרת\nשלוש\n")
+
+        self.assertEqual(post.paragraphs, ("אחת\nשתיים", "## כותרת", "שלוש"))
+
+    def test_consecutive_headings(self) -> None:
+        post = parse_guide("", "## א\n## ב\nטקסט\n")
+
+        self.assertEqual(post.paragraphs, ("## א", "## ב", "טקסט"))
+
+    def test_nothing_else_changes(self) -> None:
+        post = parse_guide("", "אחת\nשתיים\n\nשלוש # לא כותרת\n#חשבון\n##צמוד\n")
+
+        self.assertEqual(post.paragraphs, ("אחת\nשתיים", "שלוש # לא כותרת\n#חשבון\n##צמוד"))
+        self.assertFalse(any(is_heading(p) for p in post.paragraphs))
+
+    def test_a_post_with_only_a_heading_has_text(self) -> None:
+        self.assertEqual(parse_guide("", "## כותרת\n").paragraphs, ("## כותרת",))
 
 
 class ParsePostErrorTest(unittest.TestCase):
@@ -293,7 +465,38 @@ class ReadFolderTest(unittest.TestCase):
 
         with self.assertRaises(PostError) as caught:
             read_posts(self.root)
-        self.assertIn("already has a post with the slug 'tempelhof'", caught.exception.message)
+        self.assertIn("slug 'tempelhof' is already used", caught.exception.message)
+        self.assertEqual(caught.exception.path, self.root / "2023-05-15-tempelhof" / "post.txt")
+
+    def test_read_posts_rejects_a_repeated_slug_across_trips(self) -> None:
+        self.make("2023-05-14-tempelhof")
+        self.make("2024-05-14-tempelhof", VALID.replace("2023", "2024"))
+
+        with self.assertRaises(PostError) as caught:
+            read_posts(self.root)
+        self.assertIn("slug 'tempelhof' is already used", caught.exception.message)
+
+    def test_read_posts_checks_lines_and_kinds_when_given_the_known_ones(self) -> None:
+        text = VALID.replace("---\n", "line: food\nkind: מקום\n---\n", 1)
+        self.make("2023-05-14-tempelhof", text)
+
+        self.assertEqual(read_posts(self.root)[0].line, "food")
+        with self.assertRaises(PostError) as caught:
+            read_posts(self.root, known_lines=LINES)
+        self.assertIn("unknown line 'food'", caught.exception.message)
+        with self.assertRaises(PostError) as caught:
+            read_posts(self.root, known_kinds={"טיפ"})
+        self.assertIn("unknown kind 'מקום'", caught.exception.message)
+
+    def test_cover_is_checked_against_the_photos_in_the_folder(self) -> None:
+        text = VALID.replace("---\n", "cover: 02.jpg\n---\n", 1)
+        self.make("2023-05-14-tempelhof", text, files=("01.jpg", "02.jpg"))
+        self.assertEqual(read_posts(self.root)[0].cover, "02.jpg")
+
+        other = self.make("2023-05-15-other", text.replace("2023-05-14", "2023-05-15"))
+        with self.assertRaises(PostError) as caught:
+            read_post(other)
+        self.assertIn("cover '02.jpg' is not a photo", caught.exception.message)
 
 
 if __name__ == "__main__":

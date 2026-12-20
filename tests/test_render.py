@@ -247,6 +247,35 @@ class PostContentTest(unittest.TestCase):
         self.assertNotIn("<script", html)
 
 
+class HeadingRenderTest(unittest.TestCase):
+    def test_a_heading_paragraph_becomes_an_h2_and_the_rest_stays_a_paragraph(self) -> None:
+        post = make_post("a", "2024-07-28", paragraphs=("פתיחה", "## הר השטן", "טקסט"))
+
+        html = post_content(post, None, None)
+
+        self.assertIn("<p>פתיחה</p>\n<h2>הר השטן</h2>\n<p>טקסט</p>", html)
+        self.assertNotIn("##", html)
+
+    def test_a_heading_is_escaped_and_isolates_latin_runs(self) -> None:
+        post = make_post("a", "2024-07-28", paragraphs=("## Teufelsberg & <b>",))
+
+        html = post_content(post, None, None)
+
+        self.assertIn(
+            '<h2><bdi dir="ltr">Teufelsberg</bdi> &amp; &lt;<bdi dir="ltr">b</bdi>&gt;</h2>', html
+        )
+
+    def test_a_hash_inside_a_paragraph_stays_text(self) -> None:
+        post = make_post("a", "2024-07-28", paragraphs=("זה # לא כותרת",))
+
+        self.assertIn("<p>זה # לא כותרת</p>", post_content(post, None, None))
+
+    def test_the_description_skips_headings(self) -> None:
+        post = make_post("a", "2024-07-28", paragraphs=("## כותרת", "פתיחה. עוד."))
+
+        self.assertEqual(opening(post), "פתיחה. עוד.")
+
+
 class PhotoListTest(unittest.TestCase):
     def setUp(self) -> None:
         self.photos = [
