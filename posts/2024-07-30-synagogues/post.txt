@@ -1,6 +1,13 @@
 title: בתי כנסת ותפילה בברלין
 date: 2024-07-30
 trip: 2024
+line: jewish
+kind: מדריך
+area: כל העיר
+lead: איפה מתפללים, באיזה נוסח, ומה לדעת על הקהילות של היום.
+fact: עדת ישראל | רישום מראש
+fact: Rykestraße מבפנים | רק בתפילת שבת
+checked: 2024-07
 tags: היסטוריה יהודית, בתי כנסת
 places: Synagoge Rykestraße | 52.5354, 13.4186
 places: Neue Synagoge | 52.5250, 13.3943

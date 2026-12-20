@@ -21,6 +21,10 @@ VALID = """\
 title: שדה התעופה טמפלהוף ביום ראשון
 date: 2023-05-14
 trip: 2023
+line: walks
+kind: מקום
+lead: פתיח.
+checked: 2024-07
 tags: parks, neighbourhoods
 places: Tempelhofer Feld | 52.4730, 13.4039
 places: Schillerkiez | 52.4775, 13.4235
@@ -35,6 +39,10 @@ places: Schillerkiez | 52.4775, 13.4235
 LINES = {"start", "jewish", "nature", "art", "walks"}
 KINDS = {"מקום", "מסלול", "מדריך", "טיפ"}
 BASE = "title: א\ndate: 2024-07-28\ntrip: 2024\n"
+# The four guide fields every post must have (#40), after title, date and trip.
+REQUIRED = {"line": "walks", "kind": "מקום", "lead": "פתיח.", "checked": "2024-07"}
+GUIDE = "".join(f"{key}: {value}\n" for key, value in REQUIRED.items())
+GUIDE_CRLF = GUIDE.replace("\n", "\r\n")
 
 
 def parse(text: str) -> Post:
@@ -42,9 +50,14 @@ def parse(text: str) -> Post:
 
 
 def parse_guide(header: str, body: str = "טקסט\n", photos: tuple[Path, ...] = ()) -> Post:
-    """Parse a post with ``header`` after the three required keys, checking lines and kinds."""
+    """Parse a post with ``header`` after title, date and trip, checking lines and kinds.
+
+    Required guide fields that ``header`` leaves out are added after it.
+    """
+    given = {line.partition(":")[0] for line in header.splitlines()}
+    rest = "".join(f"{k}: {v}\n" for k, v in REQUIRED.items() if k not in given)
     return parse_post(
-        f"{BASE}{header}---\n{body}",
+        f"{BASE}{header}{rest}---\n{body}",
         PATH,
         slug="tempelhof",
         photos=photos,
@@ -75,13 +88,17 @@ class ParsePostTest(unittest.TestCase):
         )
 
     def test_tags_and_places_are_optional(self) -> None:
-        post = parse_post("title: א\ndate: 2024-07-28\ntrip: 2024\n---\nטקסט\n", PATH, slug="a")
+        post = parse_post(
+            f"title: א\ndate: 2024-07-28\ntrip: 2024\n{GUIDE}---\nטקסט\n", PATH, slug="a"
+        )
 
         self.assertEqual(post.tags, ())
         self.assertEqual(post.places, ())
 
     def test_ignores_a_byte_order_mark_and_windows_line_endings(self) -> None:
-        text = "﻿title: א\r\ndate: 2024-07-28\r\ntrip: 2024\r\n---\r\nאחת\r\n\r\nשתיים\r\n"
+        text = (
+            f"﻿title: א\r\ndate: 2024-07-28\r\ntrip: 2024\r\n{GUIDE_CRLF}---\r\nאחת\r\n\r\nשתיים\r\n"
+        )
 
         post = parse_post(text, PATH, slug="a")
 
@@ -90,7 +107,7 @@ class ParsePostTest(unittest.TestCase):
 
     def test_keeps_a_colon_inside_a_value(self) -> None:
         post = parse_post(
-            "title: ברלין: יום ראשון\ndate: 2024-07-28\ntrip: 2024\n---\nט\n", PATH, "a"
+            f"title: ברלין: יום ראשון\ndate: 2024-07-28\ntrip: 2024\n{GUIDE}---\nט\n", PATH, "a"
         )
 
         self.assertEqual(post.title, "ברלין: יום ראשון")
@@ -124,20 +141,16 @@ class GuideFieldsTest(unittest.TestCase):
         self.assertEqual(post.checked, "2026-07")
         self.assertEqual(post.cover, "02.jpg")
 
-    def test_every_new_field_is_optional(self) -> None:
+    def test_also_area_fact_and_cover_are_optional(self) -> None:
         post = parse_guide("")
 
-        self.assertIsNone(post.line)
         self.assertEqual(post.also, ())
-        self.assertIsNone(post.kind)
         self.assertIsNone(post.area)
-        self.assertIsNone(post.lead)
         self.assertEqual(post.facts, ())
-        self.assertIsNone(post.checked)
         self.assertIsNone(post.cover)
 
     def test_lines_and_kinds_are_not_checked_without_the_known_ones(self) -> None:
-        post = parse(f"{BASE}line: anything\nkind: whatever\n---\nט\n")
+        post = parse(f"{BASE}line: anything\nkind: whatever\nlead: א\nchecked: 2024-07\n---\nט\n")
 
         self.assertEqual((post.line, post.kind), ("anything", "whatever"))
 
@@ -184,9 +197,6 @@ class GuideFieldErrorTest(unittest.TestCase):
     def test_also_listing_a_line_twice(self) -> None:
         self.assert_error("line: walks\nalso: art, art\n", "more than once", 5)
 
-    def test_also_without_a_line(self) -> None:
-        self.assert_error("also: art\n", "'also' needs a 'line'", 4)
-
     def test_unknown_kind(self) -> None:
         self.assert_error("kind: מסעדה\n", "unknown kind 'מסעדה'", 4)
 
@@ -213,9 +223,23 @@ class GuideFieldErrorTest(unittest.TestCase):
         self.assertIn("is not a photo", caught.exception.message)
 
     def test_empty_values(self) -> None:
-        for key in ("line", "also", "kind", "area", "lead", "checked", "cover"):
+        for key in ("also", "area", "cover"):
             with self.subTest(key=key):
                 self.assert_error(f"{key}:\n", f"'{key}' is empty", 4)
+
+    def test_empty_required_values(self) -> None:
+        for key in REQUIRED:
+            with self.subTest(key=key):
+                self.assert_error(f"{key}:\n", f"'{key}' is required", 4)
+
+    def test_missing_required_guide_fields(self) -> None:
+        for key in REQUIRED:
+            with self.subTest(key=key):
+                header = "".join(f"{k}: {v}\n" for k, v in REQUIRED.items() if k != key)
+                with self.assertRaises(PostError) as caught:
+                    parse(f"{BASE}{header}---\nט\n")
+                self.assertIn(f"'{key}' is required", caught.exception.message)
+                self.assertIsNone(caught.exception.line)
 
     def test_a_repeated_single_field(self) -> None:
         self.assert_error("lead: א\nlead: ב\n", "'lead' appears more than once", 5)
@@ -259,66 +283,70 @@ class ParsePostErrorTest(unittest.TestCase):
         self.assertTrue(str(caught.exception).startswith(expected_where))
 
     def test_missing_title(self) -> None:
-        self.assert_error("date: 2023-05-14\ntrip: 2023\n---\nט\n", "'title' is required", None)
+        self.assert_error(
+            f"date: 2023-05-14\ntrip: 2023\n{GUIDE}---\nט\n", "'title' is required", None
+        )
 
     def test_empty_title(self) -> None:
         self.assert_error(
-            "title:\ndate: 2023-05-14\ntrip: 2023\n---\nט\n", "'title' is required", 1
+            f"title:\ndate: 2023-05-14\ntrip: 2023\n{GUIDE}---\nט\n", "'title' is required", 1
         )
 
     def test_missing_date(self) -> None:
-        self.assert_error("title: א\ntrip: 2023\n---\nט\n", "'date' is required", None)
+        self.assert_error(f"title: א\ntrip: 2023\n{GUIDE}---\nט\n", "'date' is required", None)
 
     def test_missing_trip(self) -> None:
         self.assert_error("title: א\ndate: 2023-05-14\n---\nט\n", "'trip' is required", None)
 
     def test_invalid_date(self) -> None:
         self.assert_error(
-            "title: א\ndate: 14/05/2023\ntrip: 2023\n---\nט\n", "date must be yyyy-mm-dd", 2
+            f"title: א\ndate: 14/05/2023\ntrip: 2023\n{GUIDE}---\nט\n", "date must be yyyy-mm-dd", 2
         )
 
     def test_impossible_date(self) -> None:
         self.assert_error(
-            "title: א\ndate: 2023-02-30\ntrip: 2023\n---\nט\n", "date must be yyyy-mm-dd", 2
+            f"title: א\ndate: 2023-02-30\ntrip: 2023\n{GUIDE}---\nט\n", "date must be yyyy-mm-dd", 2
         )
 
     def test_trip_not_a_year(self) -> None:
         self.assert_error(
-            "title: א\ndate: 2023-05-14\ntrip: summer\n---\nט\n", "trip must be a year", 3
+            f"title: א\ndate: 2023-05-14\ntrip: summer\n{GUIDE}---\nט\n", "trip must be a year", 3
         )
 
     def test_malformed_place(self) -> None:
         self.assert_error(
-            "title: א\ndate: 2023-05-14\ntrip: 2023\nplaces: Tempelhofer Feld\n---\nט\n",
+            f"title: א\ndate: 2023-05-14\ntrip: 2023\n{GUIDE}places: Tempelhofer Feld\n---\nט\n",
             "places must be 'name | lat, lon'",
-            4,
+            8,
         )
 
     def test_place_out_of_range(self) -> None:
         self.assert_error(
-            "title: א\ndate: 2023-05-14\ntrip: 2023\nplaces: X | 152.4, 13.4\n---\nט\n",
+            f"title: א\ndate: 2023-05-14\ntrip: 2023\n{GUIDE}places: X | 152.4, 13.4\n---\nט\n",
             "coordinates out of range",
-            4,
+            8,
         )
 
     def test_missing_separator(self) -> None:
         self.assert_error(
-            "title: א\ndate: 2023-05-14\ntrip: 2023\nט\n", "expected 'key: value' or '---'", 4
+            f"title: א\ndate: 2023-05-14\ntrip: 2023\n{GUIDE}ט\n",
+            "expected 'key: value' or '---'",
+            8,
         )
 
     def test_missing_separator_at_end_of_header(self) -> None:
-        self.assert_error("title: א\ndate: 2023-05-14\ntrip: 2023\n", "no '---' line", 3)
+        self.assert_error(f"title: א\ndate: 2023-05-14\ntrip: 2023\n{GUIDE}", "no '---' line", 7)
 
     def test_unknown_key(self) -> None:
         self.assert_error(
-            "title: א\ndate: 2023-05-14\ntrip: 2023\nauthor: me\n---\nט\n",
+            f"title: א\ndate: 2023-05-14\ntrip: 2023\n{GUIDE}author: me\n---\nט\n",
             "unknown key 'author'",
-            4,
+            8,
         )
 
     def test_repeated_key(self) -> None:
         self.assert_error(
-            "title: א\ntitle: ב\ndate: 2023-05-14\ntrip: 2023\n---\nט\n",
+            f"title: א\ntitle: ב\ndate: 2023-05-14\ntrip: 2023\n{GUIDE}---\nט\n",
             "'title' appears more than once",
             2,
         )
@@ -328,7 +356,7 @@ class ParsePostErrorTest(unittest.TestCase):
             parse_post(VALID, PATH, slug="tempelhof", known_tags={"parks"})
         self.assertIn("unknown tag 'neighbourhoods'", caught.exception.message)
         self.assertIn("src/berlin/site.py", caught.exception.message)
-        self.assertEqual(caught.exception.line, 4)
+        self.assertEqual(caught.exception.line, 8)
 
     def test_known_tags(self) -> None:
         post = parse_post(VALID, PATH, slug="tempelhof", known_tags={"parks", "neighbourhoods"})
@@ -337,14 +365,15 @@ class ParsePostErrorTest(unittest.TestCase):
 
     def test_bad_link_target(self) -> None:
         self.assert_error(
-            "title: א\ndate: 2023-05-14\ntrip: 2023\n---\nשורה\nראו [כאן](www.example.de)\n",
+            f"title: א\ndate: 2023-05-14\ntrip: 2023\n{GUIDE}---\n"
+            "שורה\nראו [כאן](www.example.de)\n",
             "link target must be a web address, mailto: or <trip>/<slug>",
-            6,
+            10,
         )
 
     def test_good_link_targets(self) -> None:
         text = (
-            "title: א\ndate: 2023-05-14\ntrip: 2023\n---\n"
+            f"title: א\ndate: 2023-05-14\ntrip: 2023\n{GUIDE}---\n"
             "[אתר](https://a.de/) [מייל](mailto:a@b.de) [פוסט](2024/haus-der-liebe)\n"
         )
 
@@ -353,7 +382,9 @@ class ParsePostErrorTest(unittest.TestCase):
         self.assertEqual(len(post.paragraphs), 1)
 
     def test_empty_text(self) -> None:
-        self.assert_error("title: א\ndate: 2023-05-14\ntrip: 2023\n---\n\n", "has no text", 5)
+        self.assert_error(
+            f"title: א\ndate: 2023-05-14\ntrip: 2023\n{GUIDE}---\n\n", "has no text", 9
+        )
 
 
 class ReadFolderTest(unittest.TestCase):
@@ -432,7 +463,7 @@ class ReadFolderTest(unittest.TestCase):
         self.make("2023-05-14-tempelhof")
         self.make(
             "2024-07-28-later",
-            "title: ב\ndate: 2024-07-28\ntrip: 2024\n---\nראו [טמפלהוף](2023/tempelhof).\n",
+            f"title: ב\ndate: 2024-07-28\ntrip: 2024\n{GUIDE}---\nראו [טמפלהוף](2023/tempelhof).\n",
         )
 
         posts = read_posts(self.root)
@@ -442,7 +473,7 @@ class ReadFolderTest(unittest.TestCase):
     def test_read_posts_rejects_a_link_to_a_missing_post(self) -> None:
         self.make(
             "2024-07-28-later",
-            "title: ב\ndate: 2024-07-28\ntrip: 2024\n---\nראו [טמפלהוף](2023/tempelhof).\n",
+            f"title: ב\ndate: 2024-07-28\ntrip: 2024\n{GUIDE}---\nראו [טמפלהוף](2023/tempelhof).\n",
         )
 
         with self.assertRaises(PostError) as caught:
@@ -457,7 +488,7 @@ class ReadFolderTest(unittest.TestCase):
         self.assertEqual(len(read_posts(self.root)), 1)
         with self.assertRaises(PostError) as caught:
             read_posts(self.root, known_tags={"parks"})
-        self.assertEqual(caught.exception.line, 4)
+        self.assertEqual(caught.exception.line, 8)
 
     def test_read_posts_rejects_a_repeated_slug_in_one_trip(self) -> None:
         self.make("2023-05-14-tempelhof")
@@ -477,7 +508,7 @@ class ReadFolderTest(unittest.TestCase):
         self.assertIn("slug 'tempelhof' is already used", caught.exception.message)
 
     def test_read_posts_checks_lines_and_kinds_when_given_the_known_ones(self) -> None:
-        text = VALID.replace("---\n", "line: food\nkind: מקום\n---\n", 1)
+        text = VALID.replace("line: walks", "line: food")
         self.make("2023-05-14-tempelhof", text)
 
         self.assertEqual(read_posts(self.root)[0].line, "food")

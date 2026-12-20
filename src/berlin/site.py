@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class Line:
-    """One topic of the site (decision 16). ``intro`` is a placeholder until #40."""
+    """One topic of the site (decision 16): its Hebrew name, colour and intro."""
 
     name: str
     colour: str
@@ -62,13 +62,40 @@ SITE = Site(
         "תחבורה": "transport",
     },
     # The lines, in the order the header shows them. Colours are decision 19; "start"
-    # has the signal yellow. The intros are placeholders, written in #40.
+    # has the signal yellow.
+    # DRAFT intros (#40), for the author to edit. Jewish follows the approved sketch.
     lines={
-        "start": Line("מתחילים כאן", "#F2C200", "מדריכים מעשיים לפני הנסיעה ובדרך."),
-        "jewish": Line("ברלין היהודית", "#1F5FA8", "מקומות וסיפורים של יהודים בברלין."),
-        "nature": Line("אגמים, יערות וטבע", "#2E7D4F", "מים וירוק בתוך העיר ומסביבה."),
-        "art": Line("אמנות ומוזיאונים", "#C8412B", "מוזיאונים, גלריות ואמנות בעיר."),
-        "walks": Line("מסלולים ושכונות", "#6B3FA0", "מסלולים ברגל ושכונות שכדאי להכיר."),
+        "start": Line(
+            "מתחילים כאן",
+            "#F2C200",
+            "לפני שנוסעים, כמה דברים שכדאי לדעת. איך נוסעים בתחבורה הציבורית, "
+            "באיזו שכונה לישון, ולמה כדאי לקחת סיור, גם בפעם העשירית.",
+        ),
+        "jewish": Line(
+            "ברלין היהודית",
+            "#1F5FA8",
+            "לפני המלחמה חיו בעיר כ־160 אלף יהודים. מה שנשאר מהם פזור ברחובות: "
+            "שלט על בית, בית כנסת שחציו חסר, רציף רכבת. "
+            "כאן אני אוסף את המקומות ואת הסיפורים.",
+        ),
+        "nature": Line(
+            "אגמים, יערות וטבע",
+            "#2E7D4F",
+            "בתוך ברלין ומסביבה יש עשרות אגמים, רובם טובלים ביער. "
+            "ביום חם הברלינאים קופצים למים, וכדאי להצטרף אליהם. "
+            "כאן האגמים והיערות שאני הכי אוהב.",
+        ),
+        "art": Line(
+            "אמנות ומוזיאונים",
+            "#C8412B",
+            "בונקר שהפך לגלריה, וילה של צייר, ומקומות קטנים ששווים אש. "
+            "לא המוזיאונים הגדולים שכולם מכירים, אלא אלה שכדאי לא לפספס.",
+        ),
+        "walks": Line(
+            "מסלולים ושכונות",
+            "#6B3FA0",
+            "ימי הליכה מוכנים, עם תחנת התחלה ומה רואים בדרך. ושכונות שכדאי להכיר לאט, ברגל.",
+        ),
     },
     kinds=("מקום", "מסלול", "מדריך", "טיפ"),
 )

@@ -59,6 +59,10 @@ def make_post(
         places=places,
         paragraphs=paragraphs,
         photos=(),
+        line="walks",
+        kind="מקום",
+        lead="פתיח.",
+        checked="2024-07",
     )
 
 
