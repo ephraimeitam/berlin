@@ -12,21 +12,28 @@ from PIL import Image
 
 from berlin.build import build, index_search
 from berlin.content import PostError
+from berlin.site import SITE as REAL_SITE
 from berlin.site import Site
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# The guide fields every post must have (#40).
+GUIDE = "line: walks\nkind: מקום\nlead: פתיח.\nchecked: 2024-07\n"
+
 POSTS = {
     "2023-05-14-tempelhof": (
-        "title: טמפלהוף\ndate: 2023-05-14\ntrip: 2023\ntags: פארקים, אמנות\n"
+        "title: טמפלהוף\ndate: 2023-05-14\ntrip: 2023\n"
+        f"{GUIDE}tags: פארקים, אמנות\n"
         "places: Tempelhofer Feld | 52.4730, 13.4039\n---\n"
         "הלכנו ל-Tempelhofer Feld. אתר: https://www.thf-berlin.de/\n\n"
         "מחיר: 3 < 5 & זול.\n"
     ),
     "2024-07-28-haus-der-liebe": (
-        "title: בית האהבה\ndate: 2024-07-28\ntrip: 2024\ntags: אמנות\n---\nתערוכה.\n"
+        f"title: בית האהבה\ndate: 2024-07-28\ntrip: 2024\n{GUIDE}tags: אמנות\n---\nתערוכה.\n"
     ),
-    "2024-07-30-boros": ("title: <b>בורוס</b>\ndate: 2024-07-30\ntrip: 2024\n---\nבונקר.\n"),
+    "2024-07-30-boros": (
+        f"title: <b>בורוס</b>\ndate: 2024-07-30\ntrip: 2024\n{GUIDE}---\nבונקר.\n"
+    ),
 }
 
 SITE = Site(
@@ -36,6 +43,8 @@ SITE = Site(
     intro=(),
     url="https://example.org/berlin/",
     tags={"פארקים": "parks", "אמנות": "art"},
+    lines=REAL_SITE.lines,
+    kinds=REAL_SITE.kinds,
 )
 
 
@@ -206,14 +215,30 @@ class BuildTest(unittest.TestCase):
 
     def test_an_unknown_tag_stops_the_build(self) -> None:
         (self.source / "posts" / "2024-07-30-boros" / "post.txt").write_text(
-            "title: בורוס\ndate: 2024-07-30\ntrip: 2024\ntags: בונקרים\n---\nבונקר.\n",
+            f"title: בורוס\ndate: 2024-07-30\ntrip: 2024\n{GUIDE}tags: בונקרים\n---\nבונקר.\n",
             encoding="utf-8",
         )
 
         with self.assertRaises(PostError) as caught:
             build(self.output, self.source, SITE)
         self.assertIn("unknown tag 'בונקרים'", caught.exception.message)
-        self.assertEqual(caught.exception.line, 4)
+        self.assertEqual(caught.exception.line, 8)
+
+    def test_an_unknown_line_or_kind_stops_the_build(self) -> None:
+        path = self.source / "posts" / "2024-07-30-boros" / "post.txt"
+        for header, message in (
+            (GUIDE.replace("walks", "food"), "unknown line 'food'"),
+            (GUIDE.replace("מקום", "מסעדה"), "unknown kind 'מסעדה'"),
+        ):
+            with self.subTest(message=message):
+                path.write_text(
+                    f"title: בורוס\ndate: 2024-07-30\ntrip: 2024\n{header}---\nבונקר.\n",
+                    encoding="utf-8",
+                )
+                with self.assertRaises(PostError) as caught:
+                    build(self.output, self.source, SITE)
+                self.assertIn(message, caught.exception.message)
+                self.assertEqual(caught.exception.path, path)
 
     def test_refuses_to_empty_the_source_folder(self) -> None:
         with self.assertRaises(ValueError):

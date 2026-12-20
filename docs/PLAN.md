@@ -117,7 +117,7 @@ places: Teufelsberg | 52.4977, 13.2430
 
 - `title`, `date` and `trip` are required. `tags` and `places` are optional; `places` may repeat.
 - Added in M4 (decisions 16 and 20): `line` (required), the Latin name of the article's main line: `start`, `jewish`, `nature`, `art` or `walks`. `also` (optional) lists other lines it appears in. `kind` (required) is מקום, מסלול, מדריך or טיפ. `area` (optional) is the neighbourhood, or כל העיר. `lead` (required) is one sentence under the title and on cards. `fact` (optional, repeats) is a label and a value for the "in short" box. `checked` (required) is the year and month the details were last checked. `cover` (optional) names the photo for cards and link previews; by default it is the first.
-- Until #40 fills them in all posts, the new fields are optional and the build does not require them; #40 makes `line`, `kind`, `lead` and `checked` required. `also` needs a `line`, and cannot repeat it or list a line twice. `cover` is a file name in the post's folder. `checked` is `YYYY-MM`. An empty value is a mistake: leave the line out.
+- `line`, `kind`, `lead` and `checked` are required since #40, which filled them in every post. `also` cannot repeat `line` or list a line twice. `cover` is a file name in the post's folder. `checked` is `YYYY-MM`. An empty value is a mistake: leave the line out.
 - A line that starts with `## ` is a heading. In a מסלול article the headings are its numbered stops.
 - `date` and `trip` are kept as a record and order the feed, but are not shown.
 - `date` is the day the post was published on Facebook; `trip` is the year of the trip it belongs to (decided in #11).

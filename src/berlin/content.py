@@ -24,19 +24,8 @@ POST_FILE = "post.txt"
 SEPARATOR = "---"
 PHOTO_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".webp"})
 
-REQUIRED_KEYS = ("title", "date", "trip")
-OPTIONAL_KEYS = (
-    "tags",
-    "places",
-    "line",
-    "also",
-    "kind",
-    "area",
-    "lead",
-    "fact",
-    "checked",
-    "cover",
-)
+REQUIRED_KEYS = ("title", "date", "trip", "line", "kind", "lead", "checked")
+OPTIONAL_KEYS = ("tags", "places", "also", "area", "fact", "cover")
 REPEATABLE_KEYS = frozenset({"places", "fact"})
 HEADING_MARK = "## "
 
@@ -86,13 +75,13 @@ class Post:
     places: tuple[Place, ...]
     paragraphs: tuple[str, ...]
     photos: tuple[Path, ...]
-    line: str | None = None
+    line: str
+    kind: str
+    lead: str
+    checked: str
     also: tuple[str, ...] = ()
-    kind: str | None = None
     area: str | None = None
-    lead: str | None = None
     facts: tuple[Fact, ...] = ()
-    checked: str | None = None
     cover: str | None = None
 
 
@@ -229,21 +218,21 @@ def parse_post(
                 )
     places = tuple(_place(value, path, line) for line, value in header.all("places"))
 
-    line = _optional(header, "line", path)
-    if line and known_lines is not None and line[1] not in known_lines:
+    line = _required_with_line(header, "line", path)
+    if known_lines is not None and line[1] not in known_lines:
         raise PostError(path, _unknown("line", line[1], known_lines), line[0])
     also_entry = _optional(header, "also", path)
     also = tuple(n.strip() for n in also_entry[1].split(",") if n.strip()) if also_entry else ()
     if also_entry:
         _check_also(also, also_entry[0], line, known_lines, path)
-    kind = _optional(header, "kind", path)
-    if kind and known_kinds is not None and kind[1] not in known_kinds:
+    kind = _required_with_line(header, "kind", path)
+    if known_kinds is not None and kind[1] not in known_kinds:
         raise PostError(path, _unknown("kind", kind[1], known_kinds), kind[0])
     area = _optional(header, "area", path)
-    lead = _optional(header, "lead", path)
+    lead = _required_with_line(header, "lead", path)
     facts = tuple(_fact(value, path, number) for number, value in header.all("fact"))
-    checked = _optional(header, "checked", path)
-    if checked and not CHECKED.match(checked[1]):
+    checked = _required_with_line(header, "checked", path)
+    if not CHECKED.match(checked[1]):
         raise PostError(
             path,
             f"checked must be a year and month such as 2026-07, got '{checked[1]}'",
@@ -277,13 +266,13 @@ def parse_post(
         places=places,
         paragraphs=paragraphs,
         photos=photos,
-        line=line[1] if line else None,
+        line=line[1],
+        kind=kind[1],
+        lead=lead[1],
+        checked=checked[1],
         also=also,
-        kind=kind[1] if kind else None,
         area=area[1] if area else None,
-        lead=lead[1] if lead else None,
         facts=facts,
-        checked=checked[1] if checked else None,
         cover=cover[1] if cover else None,
     )
 
@@ -321,12 +310,10 @@ def _unknown(key: str, value: str, known: Collection[str]) -> str:
 def _check_also(
     also: tuple[str, ...],
     number: int,
-    line: tuple[int, str] | None,
+    line: tuple[int, str],
     known_lines: Collection[str] | None,
     path: Path,
 ) -> None:
-    if line is None:
-        raise PostError(path, "'also' needs a 'line': the article's main line", number)
     for name in also:
         if known_lines is not None and name not in known_lines:
             raise PostError(path, _unknown("line", name, known_lines), number)
