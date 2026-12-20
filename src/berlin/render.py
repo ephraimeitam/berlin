@@ -289,13 +289,39 @@ def _rss_date(date: datetime.date) -> str:
     return format_datetime(datetime.datetime.combine(date, datetime.time(), datetime.UTC))
 
 
+def header_links(site: Site, site_root: str) -> str:
+    """The header's links: "start", the lines in the order of ``site.lines``, the map."""
+    links = [(f"{key}/", line.name) for key, line in site.lines.items()]
+    links.append(("map/", "מפה"))
+    return "\n".join(
+        f'<a href="{site_root}{target}">{escape(label)}</a>' for target, label in links
+    )
+
+
+def footer_links(site: Site, site_root: str) -> str:
+    """The footer's links: "start", the map, the about page and the feed."""
+    start = site.lines["start"].name if "start" in site.lines else "מתחילים כאן"
+    links = [
+        ("start/", start),
+        ("map/", "מפה"),
+        ("about/", "אודות וקשר"),
+        ("feed.xml", "RSS"),
+    ]
+    return "\n".join(
+        f'<a href="{site_root}{target}">{escape(label)}</a>' for target, label in links
+    )
+
+
 def render_page(template: str, page: Page, site: Site) -> str:
     title = f"{page.title} · {site.name}" if page.title else site.name
+    site_root = root(page.depth)
     return Template(template).substitute(
         title=escape(title),
         meta=meta_tags(page, site),
-        root=root(page.depth),
+        root=site_root,
         head=page.head,
+        header_links=header_links(site, site_root),
+        footer_links=footer_links(site, site_root),
         site_name=escape(site.name),
         tagline=isolate_latin(site.tagline),
         author=escape(site.author),

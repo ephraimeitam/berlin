@@ -12,17 +12,29 @@ $head
 </head>
 <body>
 <header class="site-header">
-<div class="wrap">
-<a class="site-name" href="$root">$site_name</a>
-<p class="tagline">$tagline</p>
+<div class="wrap wrap-wide header-bar">
+<a class="site-name" href="$root"><span class="site-mark" aria-hidden="true">ב</span>$site_name</a>
+<a class="icon-button search-button" href="${root}search/" aria-label="חיפוש"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></a>
+<input class="menu-toggle" type="checkbox" id="menu-toggle" aria-label="תפריט">
+<label class="icon-button menu-button" for="menu-toggle" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></label>
+<nav class="site-nav" aria-label="ראשי">
+$header_links
+</nav>
 </div>
 </header>
 <main class="wrap">
 $content
 </main>
 <footer class="site-footer">
-<div class="wrap">
-<p>נכתב על ידי $author. הפוסטים פורסמו לראשונה בקבוצת מטיילים לברלין בפייסבוק.</p>
+<div class="wrap wrap-wide footer-bar">
+<div>
+<p class="footer-name">$site_name</p>
+<p class="tagline">$tagline</p>
+<p class="byline">נכתב על ידי $author.</p>
+</div>
+<nav aria-label="תחתון">
+$footer_links
+</nav>
 </div>
 </footer>
 </body>

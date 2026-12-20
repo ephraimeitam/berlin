@@ -4,33 +4,94 @@
  * so nothing here names a physical side. tests/test_style.py enforces it.
  */
 
+/* Fonts (decision 18): variable files, Hebrew and Latin subsets, served from this site */
+
+@font-face {
+  font-family: "Frank Ruhl Libre";
+  font-style: normal;
+  font-weight: 700 900;
+  font-display: swap;
+  src: url("fonts/frank-ruhl-libre-hebrew.woff2") format("woff2");
+  unicode-range: U+0590-05FF, U+200C-200F, U+2010, U+20AA, U+FB1D-FB4F;
+}
+
+@font-face {
+  font-family: "Frank Ruhl Libre";
+  font-style: normal;
+  font-weight: 700 900;
+  font-display: swap;
+  src: url("fonts/frank-ruhl-libre-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-200B, U+2011-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: Heebo;
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("fonts/heebo-hebrew.woff2") format("woff2");
+  unicode-range: U+0590-05FF, U+200C-200F, U+2010, U+20AA, U+FB1D-FB4F;
+}
+
+@font-face {
+  font-family: Heebo;
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("fonts/heebo-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-200B, U+2011-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Colours (decision 19). The dark values are lighter or deeper versions of the same
+   hues; tests/test_style.py checks the contrast of text on its background. */
+
 :root {
   color-scheme: light dark;
 
-  --bg: #fbfaf7;
+  --bg: #f6f3ec;
   --surface: #ffffff;
-  --text: #1f1f22;
-  --muted: #5d5d66;
-  --line: #e4e1da;
-  --accent: #b3261e;
-  --accent-soft: #fbe9e7;
+  --text: #16181d;
+  --muted: #5f5b4f;
+  --rule: #ddd7ca;
+  --accent: #1f5fa8;
+  --accent-soft: #e4ecf6;
+  --yellow: #f2c200;
+  --on-yellow: #16181d;
 
-  --font: system-ui, -apple-system, "Segoe UI", "Noto Sans Hebrew", "Arial Hebrew", Arial,
+  --line-jewish: #1f5fa8;
+  --line-nature: #2e7d4f;
+  --line-art: #c8412b;
+  --line-walks: #6b3fa0;
+  --on-line: #ffffff;
+
+  --font: Heebo, system-ui, -apple-system, "Segoe UI", "Noto Sans Hebrew", "Arial Hebrew", Arial,
     sans-serif;
+  --font-display: "Frank Ruhl Libre", "Times New Roman", "Noto Serif Hebrew", serif;
   --measure: 40rem;
+  --measure-wide: 77.5rem;
   --gap: 1.25rem;
   --radius: 0.75rem;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #151619;
-    --surface: #1e1f23;
-    --text: #e9e7e2;
-    --muted: #a5a5ad;
-    --line: #33343a;
-    --accent: #ff8a80;
-    --accent-soft: #3a2422;
+    --bg: #121317;
+    --surface: #1c1e24;
+    --text: #f1eee6;
+    --muted: #b1ac9f;
+    --rule: #33353c;
+    --accent: #8db8f0;
+    --accent-soft: #22324a;
+    --yellow: #f2c200;
+    --on-yellow: #16181d;
+
+    --line-jewish: #6fa3e0;
+    --line-nature: #5db57f;
+    --line-art: #e8765f;
+    --line-walks: #a98ad6;
+    --on-line: #121317;
   }
 }
 
@@ -62,18 +123,37 @@ body {
   padding-inline: var(--gap);
 }
 
-/* Header and footer */
+/* Header: mark and name, search, menu button; the links fold into a menu on a phone */
+
+.wrap-wide {
+  max-inline-size: var(--measure-wide);
+}
 
 .site-header {
-  border-block-end: 1px solid var(--line);
-  padding-block: 1.25rem 1rem;
+  position: relative;
+  border-block-end: 1px solid var(--rule);
+  background: var(--bg);
+}
+
+.header-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding-block: 0.5rem;
 }
 
 .site-name {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-inline-end: auto;
+  min-block-size: 44px;
   color: var(--text);
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.3;
+  font-family: var(--font-display);
+  font-size: 1.1875rem;
+  font-weight: 900;
+  line-height: 1.2;
   text-decoration: none;
 }
 
@@ -81,18 +161,163 @@ body {
   color: var(--accent);
 }
 
-.tagline {
-  margin-block: 0.25rem 0;
-  color: var(--muted);
-  font-size: 1rem;
+.site-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 0.4375rem;
+  background: var(--yellow);
+  color: var(--on-yellow);
+  font-size: 1.1875rem;
+  line-height: 1;
+}
+
+.icon-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 999px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.search-button {
+  border: 1px solid var(--rule);
+}
+
+.icon-button:hover {
+  color: var(--accent);
+}
+
+/* The menu button is a checkbox laid over its label: no JavaScript, and the keyboard
+   and screen readers get a real control. */
+
+.menu-toggle {
+  position: absolute;
+  inset-inline-end: var(--gap);
+  inline-size: 44px;
+  block-size: 44px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.menu-toggle:focus-visible + .menu-button,
+.search-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.site-nav {
+  display: none;
+  flex-basis: 100%;
+  flex-direction: column;
+  padding-block-end: 0.5rem;
+  font-weight: 500;
+}
+
+.menu-toggle:checked ~ .site-nav {
+  display: flex;
+}
+
+.site-nav a {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  border-block-start: 1px solid var(--rule);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.site-nav a:hover,
+.site-nav a:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+@media (min-width: 62rem) {
+  .header-bar {
+    flex-wrap: nowrap;
+    gap: 1.5rem;
+    padding-block: 1.125rem;
+  }
+
+  .site-name {
+    margin-inline-end: 0;
+    font-size: 1.375rem;
+  }
+
+  .site-mark {
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    font-size: 1.375rem;
+  }
+
+  .menu-toggle,
+  .menu-button {
+    display: none;
+  }
+
+  .site-nav {
+    display: flex;
+    flex: 1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    padding-block-end: 0;
+    font-size: 0.9375rem;
+  }
+
+  .site-nav a {
+    border-block-start: 0;
+  }
+
+  .search-button {
+    order: 1;
+  }
 }
 
 .site-footer {
   margin-block-start: 3rem;
-  border-block-start: 1px solid var(--line);
-  padding-block: 1.5rem 2.5rem;
+  border-block-start: 1px solid var(--rule);
+  padding-block: 2rem 2.5rem;
   color: var(--muted);
   font-size: 0.9375rem;
+}
+
+.footer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1.5rem 2rem;
+}
+
+.footer-bar p {
+  margin-block: 0 0.25rem;
+}
+
+.footer-name {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 900;
+}
+
+.site-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
+.site-footer nav a {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  color: var(--text);
 }
 
 /* Text */
@@ -104,6 +329,7 @@ main {
 h1,
 h2,
 h3 {
+  font-family: var(--font-display);
   line-height: 1.3;
   text-wrap: balance;
 }
@@ -155,7 +381,7 @@ bdi[dir="ltr"] {
 
 .cards a {
   display: block;
-  border: 1px solid var(--line);
+  border: 1px solid var(--rule);
   border-radius: var(--radius);
   background: var(--surface);
   padding-block: 0.875rem;
@@ -237,7 +463,7 @@ bdi[dir="ltr"] {
   display: block;
   inline-size: 100%;
   block-size: auto;
-  background: var(--line);
+  background: var(--rule);
 }
 
 @media (min-width: 40rem) {
@@ -261,7 +487,7 @@ bdi[dir="ltr"] {
   justify-content: space-between;
   gap: 0.75rem;
   margin-block-start: 2.5rem;
-  border-block-start: 1px solid var(--line);
+  border-block-start: 1px solid var(--rule);
   padding-block-start: 1.25rem;
 }
 
@@ -289,7 +515,7 @@ bdi[dir="ltr"] {
   min-block-size: 20rem;
   max-block-size: 40rem;
   margin-block: 1.5rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--rule);
   border-radius: var(--radius);
   background: var(--surface);
 }
@@ -322,7 +548,7 @@ bdi[dir="ltr"] {
   --pagefind-ui-primary: var(--accent);
   --pagefind-ui-text: var(--text);
   --pagefind-ui-background: var(--surface);
-  --pagefind-ui-border: var(--line);
+  --pagefind-ui-border: var(--rule);
   --pagefind-ui-tag: var(--accent-soft);
   --pagefind-ui-border-width: 1px;
   --pagefind-ui-border-radius: var(--radius);
