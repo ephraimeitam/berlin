@@ -22,7 +22,7 @@ The site is organised by what a reader wants to do in the city, not by when I wr
 
 | #   | Topic                | Decision                                                                                                       | Why                                                                                                       |
 | --- | -------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 1   | Hosting              | GitHub Pages, deployed by GitHub Actions                                                                       | Free, versioned, no server. A custom domain can be added later.                                           |
+| 1   | Hosting              | GitHub Pages, deployed by GitHub Actions, at the custom domain `berlin.ephraimeitam.com`                       | Free, versioned, no server. The domain is registered at Porkbun; a `CNAME` record for `berlin` points to `ephraimeitam.github.io` (#54) |
 | 2   | How pages are made   | A small Python build script that renders static HTML from one template                                         | Hand-written HTML repeats the layout in every page; a framework (Astro, Jekyll) is more than 20 posts need |
 | 3   | Post source format   | Plain text with a short header, one folder per post (see §5)                                                   | Facebook posts are plain text; no Markdown needed. Easy to paste.                                         |
 | 4   | Python tooling       | `uv` for Python 3.12 and dependencies; `ruff` (lint, format), `mypy`, `unittest`                               | `uv` is installed; system Python is 3.9                                                                   |
@@ -66,7 +66,7 @@ _site/                      build output (git-ignored)
 ```
 
 - `uv run build` writes `_site/` and then runs Pagefind over it, which adds the search index in `_site/pagefind/`. `uv run serve` serves it on `http://localhost:8000` for preview.
-- The site lives at `https://ephraimeitam.github.io/berlin/`, so every link is relative or uses a configured base path. Nothing assumes it is at the domain root. The full address is set once, as `url` in `src/berlin/site.py`, for what needs absolute addresses: link previews (Open Graph; a post's first photo is its image), the feed and the sitemap (#31).
+- The site lives at `https://berlin.ephraimeitam.com/` (#54); GitHub redirects the old address, `https://ephraimeitam.github.io/berlin/`, to it. Every link is still relative, so the site works at any base path, as it did under `/berlin/`. The full address is set once, as `url` in `src/berlin/site.py`, for what needs absolute addresses: link previews (Open Graph; a post's first photo is its image), the feed and the sitemap (#31).
 - GitHub Actions: on every PR, run the checks and the build; on `main`, build and deploy to Pages.
 
 ### Pages
@@ -214,7 +214,6 @@ The site is reorganised by topic and redesigned as a guide, following the design
 
 ### Later, maybe
 
-- A custom domain.
 - The offer (decision 22): trip-planning consultations, maybe tours; the home-page slot filled; whether articles get a call to action after all.
 - More practical guides in "מתחילים כאן", such as what I would do on a first visit.
 - New lines, when the content calls for one.

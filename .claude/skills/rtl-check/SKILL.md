@@ -12,7 +12,7 @@ Argument (optional): page paths to check, e.g. `/ /jewish/ /jewish/haus-der-lieb
 ## Setup
 
 1. `uv run build`, then start the preview server with the `berlin-serve` configuration in `.claude/launch.json` (it runs `uv run serve` on port 8000).
-2. The preview is served at the domain root, but the live site is under `/berlin/`. Links must be relative, so anything that works here only because it is at the root is a defect.
+2. The preview is served at the domain root, like the live site at `berlin.ephraimeitam.com`. Links must still be relative, so the site works at any base path: a root-absolute link (`/...`) is a defect even though it works here.
 3. Rebuild after every change to a template, the stylesheet or a post; the server does not rebuild by itself.
 
 ## For each page, at 375px wide and at desktop width
