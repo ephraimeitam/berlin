@@ -71,12 +71,15 @@ class Page:
     """One page of the site.
 
     ``path`` is where it is written, relative to the site root. ``content`` is HTML.
-    ``depth`` is how many folders below the site root the page lives (home 0, a trip 1,
-    a post 2); every link to the site's own files is made relative from it, so the site
+    ``depth`` is how many folders below the site root the page lives (home 0, a line 1,
+    an article 2); every link to the site's own files is made relative from it, so the site
     works under /berlin/ and on localhost alike. ``head`` is extra HTML for the page's
     <head>, such as a stylesheet only that page needs. ``description`` and ``image``
     (a photo, its file relative to the site root) are for link previews; ``kind`` is
-    the Open Graph type.
+    the Open Graph type. ``wide`` gives the page the wide column; ``full`` lets it
+    draw its own full-width sections. ``current`` is the line (or "map") the header
+    marks as where the reader is. ``redirect_to`` makes it a redirect page to that
+    address (relative to the site root): it is left out of the sitemap and search.
     """
 
     path: str
@@ -88,12 +91,9 @@ class Page:
     image: Size | None = None
     kind: str = "website"
     wide: bool = False
-
-
-@dataclass(frozen=True)
-class Trip:
-    year: str
-    posts: tuple[Post, ...]
+    full: bool = False
+    current: str | None = None
+    redirect_to: str | None = None
 
 
 def root(depth: int) -> str:
@@ -103,7 +103,7 @@ def root(depth: int) -> str:
 
 def post_url(post: Post) -> str:
     """The post's folder, relative to the site root."""
-    return f"{post.trip}/{post.slug}/"
+    return f"{post.line}/{post.slug}/"
 
 
 def tag_url(tag_names: Mapping[str, str], tag: str) -> str:
@@ -143,12 +143,15 @@ def isolate_fact(text: str) -> str:
     return "".join(parts)
 
 
-def format_text(text: str, site_root: str = "../../") -> str:
+def format_text(
+    text: str, site_root: str = "../../", post_urls: Mapping[str, str] | None = None
+) -> str:
     """Escape post text, make links clickable, isolate Latin runs.
 
     Bare web and email addresses get ``dir="ltr"`` so they read left to right
     inside Hebrew. ``[label](target)`` links keep the label's direction; a
-    ``<trip>/<slug>`` target links to that post from ``site_root``.
+    post's slug as the target links to that post: ``post_urls`` gives its address
+    from the site root, and ``site_root`` leads there from the page.
     """
     parts: list[str] = []
     end = 0
@@ -156,7 +159,7 @@ def format_text(text: str, site_root: str = "../../") -> str:
         start = match.start()
         if match.group("labelled"):
             parts.append(isolate_latin(text[end:start]))
-            parts.append(_labelled_link(match["label"], match["target"], site_root))
+            parts.append(_labelled_link(match["label"], match["target"], site_root, post_urls))
             end = match.end()
             continue
         address = _trim(match.group(0))
@@ -175,10 +178,13 @@ def format_text(text: str, site_root: str = "../../") -> str:
     return "".join(parts)
 
 
-def _labelled_link(label: str, target: str, site_root: str) -> str:
+def _labelled_link(
+    label: str, target: str, site_root: str, post_urls: Mapping[str, str] | None = None
+) -> str:
     internal = INTERNAL_TARGET.match(target)
     if internal:
-        href = f"{site_root}{internal['trip']}/{internal['slug']}/"
+        slug = internal["slug"]
+        href = site_root + (post_urls or {}).get(slug, f"{slug}/")
         return f'<a href="{escape(href)}">{isolate_latin(label)}</a>'
     rel = ' rel="noopener"' if target.startswith(("http://", "https://")) else ""
     return f'<a href="{escape(target)}"{rel}>{isolate_latin(label)}</a>'
@@ -190,17 +196,6 @@ def _trim(address: str) -> str:
     ):
         address = address[:-1]
     return address
-
-
-def group_trips(posts: Sequence[Post]) -> list[Trip]:
-    """Trips newest first; each trip's posts in date order."""
-    by_year: dict[str, list[Post]] = {}
-    for post in posts:
-        by_year.setdefault(post.trip, []).append(post)
-    return [
-        Trip(year, tuple(sorted(by_year[year], key=lambda p: (p.date, p.slug))))
-        for year in sorted(by_year, reverse=True)
-    ]
 
 
 def group_tags(posts: Sequence[Post]) -> dict[str, tuple[Post, ...]]:
@@ -242,6 +237,11 @@ def page_url(site: Site, path: str) -> str:
 def meta_tags(page: Page, site: Site) -> str:
     """Description, link preview (Open Graph) and feed tags for the page's <head>."""
     title = page.title or site.name
+    if page.redirect_to is not None:
+        return (
+            f'<link rel="canonical" href="{escape(page_url(site, page.redirect_to))}">\n'
+            '<meta name="robots" content="noindex">'
+        )
     url = page_url(site, page.path)
     tags = [
         f'<meta name="description" content="{escape(page.description)}">',
@@ -297,9 +297,11 @@ def feed_xml(site: Site, posts: Sequence[Post]) -> str:
 
 
 def sitemap_xml(site: Site, pages: Sequence[Page]) -> str:
-    """Every page's full address, for search engines."""
+    """Every page's full address, for search engines; redirect pages are left out."""
     urls = "\n".join(
-        f"<url><loc>{xml_escape(page_url(site, page.path))}</loc></url>" for page in pages
+        f"<url><loc>{xml_escape(page_url(site, page.path))}</loc></url>"
+        for page in pages
+        if page.redirect_to is None
     )
     return (
         '<?xml version="1.0" encoding="utf-8"?>\n'
@@ -312,12 +314,15 @@ def _rss_date(date: datetime.date) -> str:
     return format_datetime(datetime.datetime.combine(date, datetime.time(), datetime.UTC))
 
 
-def header_links(site: Site, site_root: str) -> str:
-    """The header's links: "start", the lines in the order of ``site.lines``, the map."""
-    links = [(f"{key}/", line.name) for key, line in site.lines.items()]
-    links.append(("map/", "מפה"))
+def header_links(site: Site, site_root: str, current: str | None = None) -> str:
+    """The header's links: the lines in the order of ``site.lines``, then the map.
+    The one for ``current`` (a line's key, or "map") is marked as the current page."""
+    links = [(key, line.name) for key, line in site.lines.items()]
+    links.append(("map", "מפה"))
     return "\n".join(
-        f'<a href="{site_root}{target}">{escape(label)}</a>' for target, label in links
+        f'<a href="{site_root}{key}/"{' aria-current="page"' if key == current else ""}>'
+        f"{escape(label)}</a>"
+        for key, label in links
     )
 
 
@@ -342,9 +347,9 @@ def render_page(template: str, page: Page, site: Site) -> str:
         title=escape(title),
         meta=meta_tags(page, site),
         root=site_root,
-        main_class="wrap wrap-wide" if page.wide else "wrap",
+        main_class="full" if page.full else "wrap wrap-wide" if page.wide else "wrap",
         head=page.head,
-        header_links=header_links(site, site_root),
+        header_links=header_links(site, site_root, page.current),
         footer_links=footer_links(site, site_root),
         site_name=escape(site.name),
         tagline=isolate_latin(site.tagline),
@@ -353,57 +358,67 @@ def render_page(template: str, page: Page, site: Site) -> str:
     )
 
 
+KIND_PLURALS = {"מקום": "מקומות", "מסלול": "מסלולים", "מדריך": "מדריכים", "טיפ": "טיפים"}
+
+
 def site_pages(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = None) -> list[Page]:
-    """Every page of the site: home, one per trip, one per post, the tag index, one
-    per tag, and the map when any post has places.
+    """Every page of the site: home, one per line, one per article at
+    ``/<line>/<slug>/``, the tag index, one per tag, the map when any post has places,
+    and the redirect pages for the old ``/<year>/`` and ``/<year>/<slug>/`` addresses
+    (decision 21).
 
     ``photos`` holds each post's resized photos, keyed by (trip, slug). Every tag a
     post uses must be in ``site.tags``.
     """
     photos = photos or {}
-    trips = group_trips(posts)
+    newest_first = sorted(posts, key=lambda p: (p.date, p.slug), reverse=True)
+    post_urls = {post.slug: post_url(post) for post in posts}
     pages = [
         Page(
             "index.html",
-            home_content(site, trips),
+            home_content(site, newest_first),
             depth=0,
-            head='<link rel="stylesheet" href="pagefind/pagefind-ui.css">' if trips else "",
+            head='<link rel="stylesheet" href="pagefind/pagefind-ui.css">' if posts else "",
             description=summary(site.intro[0]) if site.intro else site.tagline,
         )
     ]
-    for trip in trips:
+    for post in sorted(posts, key=lambda p: (p.date, p.slug)):
+        post_photos = photos.get((post.trip, post.slug), ())
+        cover = cover_photo(post, post_photos)
+        image = None
+        if cover:
+            largest = cover.largest
+            image = Size(f"{post_url(post)}{largest.file}", largest.width, largest.height)
+        related = [
+            Related(other, cover_photo(other, photos.get((other.trip, other.slug), ())))
+            for other in related_posts(post, posts)
+        ]
         pages.append(
             Page(
-                f"{trip.year}/index.html",
-                trip_content(trip),
-                depth=1,
-                title=trip_title(trip.year),
-                description=f"{count_posts(len(trip.posts))} מהנסיעה לברלין ב-{trip.year}",
+                f"{post_url(post)}index.html",
+                post_content(post, site, post_photos, related, post_urls),
+                depth=2,
+                title=post.title,
+                description=post.lead,
+                image=image,
+                kind="article",
+                wide=True,
+                current=post.line,
             )
         )
-        for post in trip.posts:
-            post_photos = photos.get((post.trip, post.slug), ())
-            cover = cover_photo(post, post_photos)
-            image = None
-            if cover:
-                largest = cover.largest
-                image = Size(f"{post_url(post)}{largest.file}", largest.width, largest.height)
-            related = [
-                Related(other, cover_photo(other, photos.get((other.trip, other.slug), ())))
-                for other in related_posts(post, posts)
-            ]
-            pages.append(
-                Page(
-                    f"{post_url(post)}index.html",
-                    post_content(post, site, post_photos, related),
-                    depth=2,
-                    title=post.title,
-                    description=post.lead,
-                    image=image,
-                    kind="article",
-                    wide=True,
-                )
+    for key, line in site.lines.items():
+        pages.append(
+            Page(
+                f"{key}/index.html",
+                line_content(site, key, posts, photos),
+                depth=1,
+                title=line.name,
+                head='<script src="../static/lines.js" defer></script>',
+                description=summary(line.intro),
+                full=True,
+                current=key,
             )
+        )
     tags = group_tags(posts)
     if tags:
         pages.append(
@@ -429,48 +444,66 @@ def site_pages(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = 
         pages.append(
             Page(
                 "map/index.html",
-                map_content(posts),
+                map_content(site, posts),
                 depth=1,
                 title=MAP_TITLE,
                 head='<link rel="stylesheet" href="../static/leaflet/leaflet.css">',
                 description="כל המקומות מהפוסטים על מפה אחת, וקישור לפוסט על כל אחד",
+                current="map",
             )
         )
+    pages.extend(redirect_pages(posts))
     return pages
 
 
-def trip_title(year: str) -> str:
-    return f"ברלין {year}"
+def redirect_pages(posts: Sequence[Post]) -> list[Page]:
+    """The old addresses: ``/<year>/`` goes to the home page, ``/<year>/<slug>/`` to the
+    article. A trip year is the ``trip`` of a post."""
+    pages = [
+        redirect_page(f"{year}/index.html", "") for year in sorted({post.trip for post in posts})
+    ]
+    pages.extend(
+        redirect_page(f"{post.trip}/{post.slug}/index.html", post_url(post))
+        for post in sorted(posts, key=lambda p: (p.trip, p.slug))
+    )
+    return pages
 
 
-def home_content(site: Site, trips: Sequence[Trip]) -> str:
+def redirect_page(path: str, target: str) -> Page:
+    """A page at ``path`` that sends the reader to ``target`` (relative to the site
+    root): a meta refresh, a visible link, and for search engines a canonical link and
+    ``noindex`` (see ``meta_tags``)."""
+    depth = path.count("/")
+    href = f"{root(depth)}{target}" if target or depth else "./"
+    return Page(
+        path,
+        f'<p>הכתובת הזאת השתנתה. <a href="{escape(href)}">לעבור לדף החדש</a></p>',
+        depth=depth,
+        title="הכתובת השתנתה",
+        head=f'<meta http-equiv="refresh" content="0; url={escape(href)}">',
+        redirect_to=target,
+    )
+
+
+def home_content(site: Site, posts: Sequence[Post]) -> str:
+    """The home page, as it was before the redesign minus the trip pages (#43): intro,
+    search, the latest posts, the map and the tags. The new layout is #44."""
     intro = "\n".join(f"<p>{isolate_latin(p)}</p>" for p in site.intro)
     parts = [f'<section class="intro">\n{intro}\n</section>']
-    if trips:
+    if posts:
         # Pagefind writes its index and search UI into pagefind/ after the build.
         parts.append(
             '<section class="search" aria-label="חיפוש">\n<div id="search"></div>\n'
             '<script src="pagefind/pagefind-ui.js" defer></script>\n'
             '<script src="static/search.js" defer></script>\n</section>'
         )
-    if trips:
-        trip_cards = "\n".join(
-            _card(f"{trip.year}/", trip_title(trip.year), count_posts(len(trip.posts)))
-            for trip in trips
-        )
-        parts.append(f'<h2>הנסיעות</h2>\n<ul class="cards">\n{trip_cards}\n</ul>')
-        latest = sorted(
-            (post for trip in trips for post in trip.posts),
-            key=lambda p: (p.date, p.slug),
-            reverse=True,
-        )[:LATEST_POSTS]
-        post_cards = "\n".join(_post_card(post, post_url(post)) for post in latest)
+        post_cards = "\n".join(_post_card(post, post_url(post)) for post in posts[:LATEST_POSTS])
         parts.append(f'<h2>פוסטים אחרונים</h2>\n<ul class="cards">\n{post_cards}\n</ul>')
-    if any(post.places for trip in trips for post in trip.posts):
+    if any(post.places for post in posts):
         parts.append(
             f'<h2>{MAP_TITLE}</h2>\n<p><a href="map/">כל המקומות מהפוסטים על מפה אחת</a></p>'
         )
-    tags = group_tags([post for trip in trips for post in trip.posts])
+    tags = group_tags(posts)
     if tags:
         parts.append(
             f"<h2>{TAGS_TITLE}</h2>\n{_tag_list(tags, site.tags, '')}\n"
@@ -479,12 +512,92 @@ def home_content(site: Site, trips: Sequence[Trip]) -> str:
     return "\n".join(parts)
 
 
-def trip_content(trip: Trip) -> str:
-    cards = "\n".join(_post_card(post, f"{post.slug}/") for post in trip.posts)
+def line_posts(key: str, posts: Sequence[Post]) -> list[Post]:
+    """The articles of a line: those whose main line or ``also`` includes it. Articles
+    whose main line it is come first; then the newer, then the slug."""
+    return sorted(
+        (post for post in posts if key in (post.line, *post.also)),
+        key=lambda p: (p.line != key, -p.date.toordinal(), p.slug),
+    )
+
+
+def count_words(n: int, one: str, many: str) -> str:
+    return one if n == 1 else f"{n} {many}"
+
+
+def line_content(
+    site: Site, key: str, posts: Sequence[Post], photos: PhotosByPost | None = None
+) -> str:
+    """A line's page (decision 16): a band in its colour with its badge, name, intro
+    and counts; buttons that filter the cards by kind (shown by ``static/lines.js``,
+    so without JavaScript every card shows); a card for each article; the other lines.
+    """
+    photos = photos or {}
+    line = site.lines[key]
+    articles = line_posts(key, posts)
+    places = sum(len(post.places) for post in articles)
+    counts = [
+        f'<div><dd class="count">{len(articles)}</dd>'
+        f"<dt>{'כתבה' if len(articles) == 1 else 'כתבות'}</dt></div>"
+    ]
+    if places:
+        label = "מקום על המפה" if places == 1 else "מקומות על המפה"
+        counts.append(f'<div><dd class="count">{places}</dd><dt>{label}</dt></div>')
+    kinds = [kind for kind in site.kinds if any(post.kind == kind for post in articles)]
+    filters = ""
+    if len(kinds) > 1:
+        buttons = ['<button type="button" aria-pressed="true" data-kind="">הכול</button>']
+        buttons += [
+            f'<button type="button" aria-pressed="false" data-kind="{escape(kind)}">'
+            f"{escape(KIND_PLURALS.get(kind, kind))}</button>"
+            for kind in kinds
+        ]
+        filters = (
+            '<div class="filters" role="group" aria-label="סינון לפי סוג" hidden>\n'
+            + "\n".join(buttons)
+            + "\n</div>"
+        )
+    map_link = (
+        f'<a class="map-link" href="../map/?line={key}">לראות את כולם במפה</a>' if places else ""
+    )
+    cards = []
+    for post in articles:
+        cover = cover_photo(post, photos.get((post.trip, post.slug), ()))
+        href = f"../{post_url(post)}"
+        image = ""
+        if cover:
+            small = cover.sizes[0]
+            image = (
+                f'<img src="{escape(href + small.file)}" width="{small.width}" '
+                f'height="{small.height}" loading="lazy" decoding="async" alt="">'
+            )
+        label = " · ".join(filter(None, (post.kind, post.area)))
+        cards.append(
+            f'<li data-kind="{escape(post.kind)}"><a href="{escape(href)}">{image}'
+            f'<span class="card-body"><span class="card-kind">{isolate_latin(label)}</span>'
+            f'<span class="card-title">{isolate_latin(post.title)}</span>'
+            f'<span class="card-lead">{isolate_latin(post.lead)}</span></span></a></li>'
+        )
+    others = "\n".join(
+        f'<a href="../{other}/" class="line-{other}"><span class="badge">'
+        f"{escape(other_line.badge)}</span>{escape(other_line.name)}</a>"
+        for other, other_line in site.lines.items()
+        if other != key
+    )
     return (
-        f'<header class="post-header">\n<h1>{escape(trip_title(trip.year))}</h1>\n'
-        f'<p class="meta">{count_posts(len(trip.posts))}</p>\n</header>\n'
-        f'<ul class="cards">\n{cards}\n</ul>'
+        f'<section class="line-band line-{key}">\n<div class="wrap wrap-wide band-inner">\n'
+        f'<div class="band-text"><span class="badge badge-large" aria-hidden="true">'
+        f"{escape(line.badge)}</span>\n<h1>{escape(line.name)}</h1>\n"
+        f'<p class="band-intro">{isolate_latin(line.intro)}</p></div>\n'
+        f'<dl class="counts">{"".join(counts)}</dl>\n</div>\n</section>\n'
+        f'<div class="wrap wrap-wide line-tools">\n{filters}\n{map_link}\n</div>\n'
+        f'<section class="wrap wrap-wide">\n<ul class="line-cards">\n'
+        + "\n".join(cards)
+        + "\n</ul>\n</section>\n"
+        f'<section class="other-lines" aria-labelledby="other-lines-title">\n'
+        f'<div class="wrap wrap-wide">\n<h2 id="other-lines-title">עוד קווים</h2>\n'
+        f'<nav class="line-links" aria-labelledby="other-lines-title">\n{others}\n</nav>\n'
+        "</div>\n</section>"
     )
 
 
@@ -501,7 +614,7 @@ def tags_content(site: Site, tags: Mapping[str, Sequence[Post]]) -> str:
 
 
 def tag_content(tag: str, posts: Sequence[Post]) -> str:
-    """One tag's page: its posts across trips, as given (newest first)."""
+    """One tag's page: its posts, as given (newest first)."""
     cards = "\n".join(_post_card(post, f"../../{post_url(post)}") for post in posts)
     return (
         f'<header class="post-header">\n<h1>{isolate_latin(tag)}</h1>\n'
@@ -520,6 +633,7 @@ def map_places(posts: Sequence[Post]) -> list[dict[str, object]]:
             "lon": place.lon,
             "post": post.title,
             "slug": post.slug,
+            "lines": [post.line, *post.also],
             "href": f"../{post_url(post)}",
         }
         for post in posts
@@ -527,7 +641,7 @@ def map_places(posts: Sequence[Post]) -> list[dict[str, object]]:
     ]
 
 
-def map_content(posts: Sequence[Post]) -> str:
+def map_content(site: Site, posts: Sequence[Post]) -> str:
     """The map page: the map, its data, and every place as a list (newest post first),
     which is all a reader without JavaScript gets."""
     with_places = sorted(
@@ -535,6 +649,9 @@ def map_content(posts: Sequence[Post]) -> str:
     )
     count = sum(len(post.places) for post in with_places)
     data = json.dumps(map_places(with_places), ensure_ascii=False).replace("</", "<\\/")
+    line_names = escape(
+        json.dumps({key: line.name for key, line in site.lines.items()}, ensure_ascii=False)
+    )
     items = "\n".join(
         f'<li><a href="../{escape(post_url(post))}">{isolate_latin(post.title)}</a>\n<ul>'
         + "".join(f'<li><bdi dir="ltr">{escape(place.name)}</bdi></li>' for place in post.places)
@@ -544,7 +661,8 @@ def map_content(posts: Sequence[Post]) -> str:
     return (
         f'<header class="post-header">\n<h1>{MAP_TITLE}</h1>\n'
         f'<p class="meta">{count} מקומות מ-{count_posts(len(with_places))}</p>\n</header>\n'
-        '<div id="map" class="map" dir="ltr" role="region" aria-label="מפת המקומות"></div>\n'
+        '<div id="map" class="map" dir="ltr" role="region" aria-label="מפת המקומות"'
+        f' data-lines="{line_names}"></div>\n'
         f'<script type="application/json" id="places">{data}</script>\n'
         f'<h2>כל המקומות</h2>\n<ul class="places">\n{items}\n</ul>\n'
         '<script src="../static/leaflet/leaflet.js" defer></script>\n'
@@ -617,6 +735,7 @@ def post_content(
     site: Site,
     photos: Sequence[Photo] = (),
     related: Sequence[Related] = (),
+    post_urls: Mapping[str, str] | None = None,
 ) -> str:
     """The article's page, as in the approved sketch (docs/PLAN.md §4, Article).
 
@@ -644,7 +763,7 @@ def post_content(
     if photos:
         parts.append(photo_gallery(photos, cover_index(post)))
     parts.append('<div class="article-layout">')
-    parts.append(f'<div class="post-body">\n{_body(post, walk)}\n</div>')
+    parts.append(f'<div class="post-body">\n{_body(post, walk, post_urls)}\n</div>')
     facts = _facts(post)
     if facts:
         parts.append(facts)
@@ -666,20 +785,20 @@ def cover_index(post: Post) -> int:
     return names.index(post.cover) if post.cover in names else 0
 
 
-def _body(post: Post, walk: bool) -> str:
+def _body(post: Post, walk: bool, post_urls: Mapping[str, str] | None = None) -> str:
     """The text. In a walk each heading starts a numbered stop; elsewhere headings
     are plain."""
     if not walk:
-        return "\n".join(_block(p) for p in post.paragraphs)
+        return "\n".join(_block(p, post_urls) for p in post.paragraphs)
     intro: list[str] = []
     stops: list[list[str]] = []
     for paragraph in post.paragraphs:
         if is_heading(paragraph):
-            stops.append([_block(paragraph)])
+            stops.append([_block(paragraph, post_urls)])
         elif stops:
-            stops[-1].append(_block(paragraph))
+            stops[-1].append(_block(paragraph, post_urls))
         else:
-            intro.append(_block(paragraph))
+            intro.append(_block(paragraph, post_urls))
     html = "\n".join(intro)
     if stops:
         items = "\n".join(f"<li>\n{chr(10).join(stop)}\n</li>" for stop in stops)
@@ -746,11 +865,12 @@ def _related_section(related: Sequence[Related], site: Site) -> str:
     )
 
 
-def _block(paragraph: str) -> str:
+def _block(paragraph: str, post_urls: Mapping[str, str] | None = None) -> str:
     """A paragraph as ``<p>``, or a "## " heading as ``<h2>``."""
     if is_heading(paragraph):
-        return f"<h2>{format_text(paragraph.removeprefix(HEADING_MARK).strip())}</h2>"
-    return f"<p>{format_text(paragraph)}</p>"
+        heading = format_text(paragraph.removeprefix(HEADING_MARK).strip(), post_urls=post_urls)
+        return f"<h2>{heading}</h2>"
+    return f"<p>{format_text(paragraph, post_urls=post_urls)}</p>"
 
 
 def photo_gallery(photos: Sequence[Photo], cover: int = 0) -> str:

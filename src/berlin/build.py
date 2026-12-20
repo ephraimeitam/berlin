@@ -8,7 +8,7 @@ from pathlib import Path
 
 from berlin.content import PostError, read_posts
 from berlin.images import Photo, process_photo
-from berlin.render import feed_xml, render_page, site_pages, sitemap_xml
+from berlin.render import feed_xml, post_url, render_page, site_pages, sitemap_xml
 from berlin.site import SITE, Site
 
 DEFAULT_OUTPUT = Path("_site")
@@ -40,7 +40,7 @@ def build(output: Path = DEFAULT_OUTPUT, source: Path = DEFAULT_SOURCE, site: Si
     cache = source / ".cache" / "photos"
     photos: dict[tuple[str, str], tuple[Photo, ...]] = {}
     for post in posts:
-        folder = output / post.trip / post.slug
+        folder = output / post_url(post)
         photos[(post.trip, post.slug)] = tuple(
             process_photo(path, folder, f"{number:02}", cache)
             for number, path in enumerate(post.photos, start=1)

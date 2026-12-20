@@ -38,6 +38,13 @@ class LinesTest(unittest.TestCase):
             },
         )
 
+    def test_every_line_has_its_own_one_letter_badge(self) -> None:
+        badges = [line.badge for line in SITE.lines.values()]
+
+        self.assertEqual(len(badges), len(set(badges)))
+        for badge in badges:
+            self.assertRegex(badge, r"^[א-ת]$")
+
     def test_the_kinds(self) -> None:
         self.assertEqual(SITE.kinds, ("מקום", "מסלול", "מדריך", "טיפ"))
 

@@ -78,7 +78,7 @@ The layout of these pages follows the design sketches approved on 20 December 20
 | ---------------- | ---------------------- | ------------------------------------------------------------ |
 | Home             | `/`                    | A headline over a large photo, "מתחילים כאן", the four lines, a featured walk, more articles, the map, a short about, and (later) the offer |
 | Start here       | `/start/`              | The practical guides: transport, where to stay, tours        |
-| Line             | `/jewish/`             | The line's intro, its counts, its articles filtered by kind, links to the other lines |
+| Line             | `/jewish/`             | A band in the line's colour with its badge, name, intro and counts; its articles as cards (main line or `also`), filtered by kind with buttons that need JavaScript; a link to the map showing only its places (`/map/?line=jewish`); links to the other lines |
 | Article          | `/jewish/haus-der-liebe/` | Line, kind and area; title, lead, "checked on" month; photos; text (a walk's headings are numbered stops); an "in short" box of facts; its places, linked to the map page (`/map/?article=<slug>` shows only them); related articles (same main line first, then shared lines and tags); the author box |
 | About            | `/about/`              | Who I am, why I write, and my email for questions and trip planning; the footer links to it as "אודות וקשר" |
 | Search           | `/search/`             | The Pagefind search; the search button in the header opens it |
@@ -122,7 +122,7 @@ places: Teufelsberg | 52.4977, 13.2430
 - `date` and `trip` are kept as a record and order the feed, but are not shown.
 - `date` is the day the post was published on Facebook; `trip` is the year of the trip it belongs to (decided in #11).
 - Tags are in Hebrew, since readers see them. Each tag has a Latin name for its page's address, listed in `src/berlin/site.py`; a post with a tag that is not listed stops the build, so a new tag needs a line there (decided in #27).
-- Web and email addresses in the text become links by themselves. `[label](target)` makes a link with its own label; the target is a web address, a `mailto:` address, or another post as `<trip>/<slug>` (e.g. `2024/haus-der-liebe`), checked at build time; with the new addresses (decision 21) this becomes the slug alone. No other markup besides `## ` headings. (Labelled links were added in #11: "link in the comments" reads better as a Hebrew label than as a bare address, and one post links to another.)
+- Web and email addresses in the text become links by themselves. `[label](target)` makes a link with its own label; the target is a web address, a `mailto:` address, or another post as its slug (e.g. `haus-der-liebe`), checked at build time (since #43; the old `<trip>/<slug>` form is an error). No other markup besides `## ` headings. (Labelled links were added in #11: "link in the comments" reads better as a Hebrew label than as a bare address, and one post links to another.)
 - Each line of a Facebook post is a paragraph, so converted posts get a blank line between lines.
 - The folder name gives the URL slug (`teufelsberg`), which must be unique across the site; the date prefix keeps folders in order.
 - Photos are every image in the folder, in file-name order, resized at build time to 1600px and 800px wide with `srcset` and lazy loading.

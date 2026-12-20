@@ -11,7 +11,7 @@ is a paragraph of its own, still starting with "## " (see ``is_heading``).
 
 In the text, web and email addresses become links by themselves, and
 [label](target) makes a link with its own label. The target is a web address,
-a mailto: address, or another post as <trip>/<slug>, e.g. 2024/haus-der-liebe.
+a mailto: address, or another post as its slug, e.g. haus-der-liebe.
 """
 
 import datetime
@@ -35,7 +35,7 @@ PLACE = re.compile(r"^(?P<name>[^|]+)\|\s*(?P<lat>-?\d+(?:\.\d+)?)\s*,\s*(?P<lon
 CHECKED = re.compile(r"^\d{4}-(?:0[1-9]|1[0-2])$")
 BLANK_LINES = re.compile(r"\n\s*\n")
 LABELLED_LINK = re.compile(r"\[(?P<label>[^\]\n]+)\]\((?P<target>[^)\s]*)\)")
-INTERNAL_TARGET = re.compile(r"^(?P<trip>\d{4})/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)$")
+INTERNAL_TARGET = re.compile(r"^(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)$")
 EXTERNAL_TARGET = re.compile(r"^(?:https?://\S+|mailto:\S+@\S+)$")
 
 
@@ -116,7 +116,7 @@ def read_posts(
     """
     folders = sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith("."))
     posts = [read_post(folder, known_tags, known_lines, known_kinds) for folder in folders]
-    seen: dict[tuple[str, str], Path] = {}
+    seen: dict[str, Path] = {}
     slugs: dict[str, Path] = {}
     for folder, post in zip(folders, posts, strict=True):
         if post.slug in slugs:
@@ -125,24 +125,22 @@ def read_posts(
                 f"the slug '{post.slug}' is already used by another post ({slugs[post.slug]})",
             )
         slugs[post.slug] = folder
-        seen[(post.trip, post.slug)] = folder
+        seen[post.slug] = folder
     for folder, post in zip(folders, posts, strict=True):
-        for trip, slug in internal_links(post):
-            if (trip, slug) not in seen:
-                raise PostError(
-                    folder / POST_FILE, f"link to a post that does not exist: {trip}/{slug}"
-                )
+        for slug in internal_links(post):
+            if slug not in seen:
+                raise PostError(folder / POST_FILE, f"link to a post that does not exist: {slug}")
     return sorted(posts, key=lambda p: (p.date, p.slug))
 
 
-def internal_links(post: Post) -> list[tuple[str, str]]:
-    """The (trip, slug) of every other post this post links to."""
+def internal_links(post: Post) -> list[str]:
+    """The slug of every other post this post links to."""
     found = []
     for paragraph in post.paragraphs:
         for match in LABELLED_LINK.finditer(paragraph):
             internal = INTERNAL_TARGET.match(match["target"])
             if internal:
-                found.append((internal["trip"], internal["slug"]))
+                found.append(internal["slug"])
     return found
 
 
@@ -248,7 +246,7 @@ def parse_post(
             if not (INTERNAL_TARGET.match(target) or EXTERNAL_TARGET.match(target)):
                 raise PostError(
                     path,
-                    f"link target must be a web address, mailto: or <trip>/<slug>, got '{target}'",
+                    f"link target must be a web address, mailto: or a post's slug, got '{target}'",
                     index + 1,
                 )
 
