@@ -9,9 +9,11 @@ from berlin.images import Photo, Size
 from berlin.render import (
     Page,
     feed_xml,
+    footer_links,
     format_text,
     group_tags,
     group_trips,
+    header_links,
     hebrew_date,
     isolate_latin,
     map_content,
@@ -24,6 +26,7 @@ from berlin.render import (
     sitemap_xml,
     summary,
 )
+from berlin.site import SITE as REAL_SITE
 from berlin.site import Site
 
 TEMPLATE = (
@@ -509,6 +512,44 @@ class RenderPageTest(unittest.TestCase):
         self.assertIn("<title>&lt;i&gt; · A &amp; B</title>", html)
         self.assertIn("<p>&lt;x&gt;</p>", html)
         self.assertIn("<em>ok</em>", html)
+
+
+class NavigationTest(unittest.TestCase):
+    def test_header_links_are_start_the_four_lines_and_the_map(self) -> None:
+        links = re.findall(r'<a href="([^"]+)">([^<]+)</a>', header_links(REAL_SITE, "../"))
+
+        self.assertEqual(
+            links,
+            [
+                ("../start/", "מתחילים כאן"),
+                ("../jewish/", "ברלין היהודית"),
+                ("../nature/", "אגמים, יערות וטבע"),
+                ("../art/", "אמנות ומוזיאונים"),
+                ("../walks/", "מסלולים ושכונות"),
+                ("../map/", "מפה"),
+            ],
+        )
+
+    def test_footer_links(self) -> None:
+        links = re.findall(r'<a href="([^"]+)">([^<]+)</a>', footer_links(REAL_SITE, "./"))
+
+        self.assertEqual(
+            links,
+            [
+                ("./start/", "מתחילים כאן"),
+                ("./map/", "מפה"),
+                ("./about/", "אודות וקשר"),
+                ("./feed.xml", "RSS"),
+            ],
+        )
+
+    def test_page_template_gets_the_links_relative_to_its_depth(self) -> None:
+        html = render_page(
+            "$header_links|$footer_links", Page("a/b/index.html", "", depth=2), REAL_SITE
+        )
+
+        self.assertIn('href="../../start/"', html)
+        self.assertIn('href="../../about/"', html)
 
 
 class DescriptionTest(unittest.TestCase):

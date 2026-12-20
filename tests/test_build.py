@@ -48,6 +48,12 @@ SITE = Site(
 )
 
 
+# Addresses the header and footer link to before the pages exist: the line pages and
+# "start" arrive in #43, the search page in #44, the about page in #45. Remove each
+# entry as its page lands.
+PENDING = {"start", "jewish", "nature", "art", "walks", "search", "about"}
+
+
 class BuildTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -110,10 +116,42 @@ class BuildTest(unittest.TestCase):
                 if href.startswith(("http:", "https:", "mailto:")):
                     continue
                 target = (page.parent / href).resolve()
+                if target.relative_to(self.output.resolve()).as_posix().rstrip("/") in PENDING:
+                    continue
                 if target.is_dir():
                     target = target / "index.html"
                 with self.subTest(page=path, href=href):
                     self.assertTrue(target.is_file())
+
+    def test_no_page_loads_anything_from_another_host(self) -> None:
+        build(self.output, self.source, SITE)
+        # What a browser fetches by itself: src, srcset, stylesheet and icon links, CSS
+        # url() and @import. Links the reader follows, canonical and alternate links,
+        # and the map's tiles (the one exception, decision 14, loaded by map.js) are
+        # not in this list.
+        fetched = re.compile(
+            r'(?:\bsrc|\bsrcset)="([^"]*)"|<link\b[^>]*\brel="(?:stylesheet|icon|preload)"[^>]*\bhref="([^"]*)"'
+            r"|url\(\s*[\"']?([^)\"']*)|@import\s+[\"']([^\"']*)"
+        )
+        sources = {path: html for path, html in self.pages().items()}
+        for css in (self.output / "static").rglob("*.css"):
+            sources[css.relative_to(self.output).as_posix()] = css.read_text(encoding="utf-8")
+
+        for path, text in sources.items():
+            for match in fetched.finditer(text):
+                for address in filter(None, match.groups()):
+                    with self.subTest(page=path, address=address):
+                        self.assertNotRegex(address.strip(), r"^(?:[a-z][a-z0-9+.-]*:)?//")
+
+    def test_pages_have_the_header_and_footer_links(self) -> None:
+        build(self.output, self.source, SITE)
+        pages = self.pages()
+
+        home = pages["index.html"]
+        post = pages["2023/tempelhof/index.html"]
+        self.assertIn('<a href="./start/">מתחילים כאן</a>', home)
+        self.assertIn('<a href="../../jewish/">ברלין היהודית</a>', post)
+        self.assertIn('<a href="../../feed.xml">RSS</a>', post)
 
     def test_text_is_escaped_and_urls_are_links(self) -> None:
         build(self.output, self.source, SITE)

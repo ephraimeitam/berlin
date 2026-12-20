@@ -10,6 +10,9 @@ class SiteTest(unittest.TestCase):
     def test_url_is_the_full_address_ending_in_a_slash(self) -> None:
         self.assertRegex(SITE.url, r"^https://[^/]+/(?:[^/]+/)*$")
 
+    def test_tagline_follows_decision_11(self) -> None:
+        self.assertEqual(SITE.tagline, "מדריך אישי לברלין, בעברית")
+
 
 class LinesTest(unittest.TestCase):
     def test_the_five_lines_in_order(self) -> None:
