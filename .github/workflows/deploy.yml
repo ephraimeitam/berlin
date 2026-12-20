@@ -1,7 +1,8 @@
 name: Deploy
 
 # Build the site and publish it to GitHub Pages on every push to main.
-# The site is served at https://ephraimeitam.github.io/berlin/.
+# The site is served at https://berlin.ephraimeitam.com/ (the custom domain is set in the
+# repository's Pages settings; GitHub redirects ephraimeitam.github.io/berlin/ to it).
 
 on:
   push:

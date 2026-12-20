@@ -105,7 +105,7 @@ SITE = Site(
     email="",
     # The offer (decision 22) is not defined yet, so its slot on the home page stays empty.
     offer=None,
-    url="https://ephraimeitam.github.io/berlin/",
+    url="https://berlin.ephraimeitam.com/",
     # A new tag needs a line here, or the build stops (docs/PLAN.md §5).
     tags={
         "אגמים": "lakes",

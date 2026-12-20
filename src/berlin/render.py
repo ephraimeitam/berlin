@@ -75,7 +75,7 @@ class Page:
     ``path`` is where it is written, relative to the site root. ``content`` is HTML.
     ``depth`` is how many folders below the site root the page lives (home 0, a line 1,
     an article 2); every link to the site's own files is made relative from it, so the site
-    works under /berlin/ and on localhost alike. ``head`` is extra HTML for the page's
+    works at any base path and on localhost alike. ``head`` is extra HTML for the page's
     <head>, such as a stylesheet only that page needs. ``description`` and ``image``
     (a photo, its file relative to the site root) are for link previews; ``kind`` is
     the Open Graph type. ``wide`` gives the page the wide column; ``full`` lets it
@@ -659,7 +659,7 @@ def home_content(
 def offer_section(offer: Offer) -> str:
     """The reserved slot for the offer (decision 22), on the home page only. Its link
     is relative to the site root or a full address; a root-absolute one (``/...``)
-    would break under /berlin/ and raises ``ValueError``."""
+    would break at any base path but the root and raises ``ValueError``."""
     if offer.href.startswith("/"):
         raise ValueError(f"site.py: the offer's link '{offer.href}' must not start with '/'")
     return (

@@ -23,7 +23,7 @@ A static site of my Berlin travel posts, originally written in a Facebook group.
 
 **Links**
 
-- The site is served under `/berlin/`. Never write a root-absolute link (`href="/..."`); use relative links or the configured base path.
+- The site is served at `https://berlin.ephraimeitam.com/`. Links stay relative all the same, so it works at any base path; never write a root-absolute link (`href="/..."`).
 
 ## Workflow
 
