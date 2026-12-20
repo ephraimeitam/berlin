@@ -1,13 +1,16 @@
 # Berlin — project plan
 
-A personal travel site that collects the posts I have written about my yearly trips to Berlin (every year since 2018, one to three weeks each). The posts were first published in a Facebook travellers' group; the site gives them a permanent, browsable home that is not tied to Facebook.
+A personal guide to Berlin, in Hebrew, for people who love the city: places, stories and walks off the usual tourist routes. It is built from the posts I have written about my yearly trips (every year since 2018, one to three weeks each), first published in a Facebook travellers' group.
+
+The site is organised by what a reader wants to do in the city, not by when I wrote: each post becomes an article that stands on its own (decided 20 December 2026, replacing the first version's trip-by-trip diary). Later it will also market my trip-planning consultations, and perhaps tours (§3, decision 22).
 
 ## 1. Goals
 
-1. Every post I wrote about Berlin is on the site, with its photos, readable on a phone.
-2. Readers can browse by trip (year) and, later, by topic (food, museums, neighbourhoods) and on a map.
-3. Adding next year's posts takes minutes: a folder, the text, the photos, a pull request.
+1. Someone who loves Berlin can learn from the site and enjoy it: every article stands on its own, with its photos and the practical details (how to get there, how long it takes), readable on a phone.
+2. Readers find things by topic, on a map and by search. The year a post was written is not how the site is organised.
+3. Adding an article takes minutes: a folder, the text, the photos, a pull request.
 4. The site costs nothing to run and does not depend on any service besides GitHub.
+5. The structure and design can carry a marketing offer later (consultations, maybe tours) without being rebuilt.
 
 **Not goals:** comments, accounts, a CMS or admin screen, analytics, multiple languages.
 
@@ -29,11 +32,18 @@ A personal travel site that collects the posts I have written about my yearly tr
 | 8   | What is imported     | My own posts only. No comments, no other members' names or posts.                                              | Comments are other people's content                                                                       |
 | 9   | Repository           | `ephraimeitam/berlin`, public since the first deploy (#12); Pages on the Free plan needs it                     | History reviewed before going public: no third parties, group links or photo locations (#12)             |
 | 10  | Workflow             | One issue per change, one branch and PR per issue, no direct pushes to `main`                                  | Same as my other projects                                                                                 |
-| 11  | Site name            | "איך בין איין ברלינר", tagline "Ich bin ein Berliner, פעם בשנה" (`src/berlin/site.py`)                    | A play on Kennedy's 1963 speech (decided in #12)                                                         |
+| 11  | Site name            | "איך בין איין ברלינר" (`src/berlin/site.py`). The tagline "Ich bin ein Berliner, פעם בשנה" gives way to "מדריך אישי לברלין, בעברית", and the home page leads with "ברלין, למי שכבר התאהב בה" | A play on Kennedy's 1963 speech (decided in #12). The tagline changed with the guide redesign (20 December 2026) |
 | 12  | How I am named       | First name only, in the intro and the footer                                                                   | Decided 9 December 2026                                                                                   |
-| 13  | Font                 | The system's Hebrew font; nothing downloaded                                                                   | Fastest, no third-party requests (decided 9 December 2026)                                                |
+| 13  | Font                 | Replaced by decision 18. Was: the system's Hebrew font; nothing downloaded                                     | Decided 9 December 2026; replaced 20 December 2026                                                        |
 | 14  | Map                  | Leaflet 1.9.4 kept in `static/leaflet/` (not a CDN); tiles from OpenStreetMap, on the map page only, with its attribution | The one exception to goal 4: a map needs tiles, and OpenStreetMap is free and open (decided in #29)       |
 | 15  | Search               | Pagefind (`pagefind[bin]`, a dev dependency) indexes post titles and text after the build; its UI is on the home page | Runs in the browser from files in the site; no service. Hebrew has no stemmer, so prefixes are not matched (decided in #30) |
+| 16  | Site structure       | Four topics, called lines, plus "מתחילים כאן" for the practical guides: ברלין היהודית (`jewish`), אגמים, יערות וטבע (`nature`), אמנות ומוזיאונים (`art`), מסלולים ושכונות (`walks`), and `start`. Each article has one main line and may also be listed in others. No pages by year | Readers come to learn about the city and enjoy it, not to follow my trips. Approved in the design sketches, 20 December 2026 |
+| 17  | No food topic        | The site does not cover restaurants or food                                                                    | I keep kosher, so I do not write about them. Lines are added when the content calls for one (20 December 2026) |
+| 18  | Fonts                | Frank Ruhl Libre for headings, Heebo for text, kept as `woff2` files in `static/fonts/` (Hebrew and Latin subsets), not loaded from Google | A recognisable look for a site that will market itself, and still no third-party requests (goal 4). Both fonts are under the SIL Open Font License (20 December 2026) |
+| 19  | Look                 | Warm paper `#F6F3EC`, ink `#16181D`, signal yellow `#F2C200` for "מתחילים כאן" and calls to action, and one colour per line, like the U-Bahn lines: blue `#1F5FA8`, green `#2E7D4F`, red `#C8412B`, purple `#6B3FA0`. Dark mode stays | Approved in the design sketches, 20 December 2026 |
+| 20  | Dates                | An article shows no publication date. It shows "נבדק בשטח ב<month year>", the last time its details were checked | An article should not look out of date because of when it was posted |
+| 21  | Addresses            | Articles at `/<line>/<slug>/` (e.g. `/jewish/haus-der-liebe/`). The old `/<year>/<slug>/` and `/<year>/` addresses become redirect pages | Addresses follow the new structure; old links keep working |
+| 22  | Marketing            | Trip-planning consultations, and perhaps tours later. For now the about page carries my email, for questions and trip planning, and the footer links to it. Articles have no call to action. One slot on the home page is reserved for the offer and stays hidden until it is defined | An email address needs no service (goal 4) and keeps the articles free of selling. Decided 20 December 2026 |
 
 ## 4. Architecture
 
@@ -48,7 +58,7 @@ src/berlin/                 the build package
   images.py                 resize photos with Pillow
   build.py                  entry point: posts/ -> _site/
 templates/                  page.html and its partials
-static/                     style.css, favicon, map.js, leaflet/ (Leaflet's files and licence)
+static/                     style.css, favicon, map.js, leaflet/ (Leaflet's files and licence), fonts/ (the two fonts and their licence)
 tests/                      unittest
 _site/                      build output (git-ignored)
 .cache/photos/              resized photos, reused while the original is unchanged (git-ignored)
@@ -62,35 +72,58 @@ _site/                      build output (git-ignored)
 
 | Page             | URL                    | Contents                                                     |
 | ---------------- | ---------------------- | ------------------------------------------------------------ |
-| Home             | `/`                    | A short intro, the trips newest first, the latest posts      |
-| Trip             | `/2023/`               | How many posts, and the posts in date order                  |
-| Post             | `/2023/tempelhof/`     | Title, date, text, photos; previous / next post in the trip  |
-| Tags             | `/tags/`               | Every tag with its post count; the home page links to it     |
-| Tag              | `/tags/lakes/`         | Every post with that tag, across trips, newest first         |
-| Map              | `/map/`                | Every place on a map, each linked to its post; also as a list |
-| Feed             | `/feed.xml`            | RSS 2.0: every post, newest first, with its opening text      |
+The layout of these pages follows the design sketches approved on 20 December 2026 (M4).
+
+| Page             | URL                    | Contents                                                     |
+| ---------------- | ---------------------- | ------------------------------------------------------------ |
+| Home             | `/`                    | A headline over a large photo, "מתחילים כאן", the four lines, a featured walk, more articles, the map, a short about, and (later) the offer |
+| Start here       | `/start/`              | The practical guides: transport, where to stay, tours        |
+| Line             | `/jewish/`             | The line's intro, its counts, its articles filtered by kind, links to the other lines |
+| Article          | `/jewish/haus-der-liebe/` | Line, kind and area; title, lead, "checked on" month; photos; text (a walk's headings are numbered stops); an "in short" box of facts; its places, linked to the map page; related articles; the author box |
+| About            | `/about/`              | Who I am, why I write, and my email for questions and trip planning; the footer links to it as "אודות וקשר" |
+| Search           | `/search/`             | The Pagefind search; the search button in the header opens it |
+| Tags             | `/tags/`               | Every tag with its post count; secondary, linked from articles |
+| Tag              | `/tags/lakes/`         | Every article with that tag                                  |
+| Map              | `/map/`                | Every place on a map, each linked to its article; also as a list |
+| Feed             | `/feed.xml`            | RSS 2.0: every article, newest first, with its lead          |
 | Sitemap          | `/sitemap.xml`         | Every page's full address, for search engines                |
+| Redirects        | `/2024/`, `/2024/<slug>/` | Old addresses, each sending the reader to the new one     |
 
 ## 5. Post format
 
 ```
-title: שדה התעופה טמפלהוף ביום ראשון
-date: 2023-05-14
-trip: 2023
-tags: פארקים, שכונות
-places: Tempelhofer Feld | 52.4730, 13.4039
+title: מהר השטן לרציף 17: יום ביער גרונוולד
+date: 2026-07-18
+trip: 2026
+line: walks
+also: jewish, nature
+kind: מסלול
+area: גרונוולד
+lead: תל שנבנה מהריסות העיר, תחנת ריגול, אנדרטה שקטה ואגם ביער לסיום.
+fact: משך | 2–5 שעות
+fact: מתחילים | S3 · Heerstraße
+checked: 2026-07
+tags: טבע, היסטוריה
+places: Teufelsberg | 52.4977, 13.2430
 ---
-הטקסט של הפוסט, כמו שהוא בפייסבוק.
+הטקסט של הכתבה.
 
 שורה ריקה מפרידה בין פסקאות.
+
+## הר השטן
+
+כותרת מתחילה ב־## בתחילת שורה.
 ```
 
 - `title`, `date` and `trip` are required. `tags` and `places` are optional; `places` may repeat.
+- Added in M4 (decisions 16 and 20): `line` (required), the Latin name of the article's main line: `start`, `jewish`, `nature`, `art` or `walks`. `also` (optional) lists other lines it appears in. `kind` (required) is מקום, מסלול, מדריך or טיפ. `area` (optional) is the neighbourhood, or כל העיר. `lead` (required) is one sentence under the title and on cards. `fact` (optional, repeats) is a label and a value for the "in short" box. `checked` (required) is the year and month the details were last checked. `cover` (optional) names the photo for cards and link previews; by default it is the first.
+- A line that starts with `## ` is a heading. In a מסלול article the headings are its numbered stops.
+- `date` and `trip` are kept as a record and order the feed, but are not shown.
 - `date` is the day the post was published on Facebook; `trip` is the year of the trip it belongs to (decided in #11).
 - Tags are in Hebrew, since readers see them. Each tag has a Latin name for its page's address, listed in `src/berlin/site.py`; a post with a tag that is not listed stops the build, so a new tag needs a line there (decided in #27).
-- Web and email addresses in the text become links by themselves. `[label](target)` makes a link with its own label; the target is a web address, a `mailto:` address, or another post as `<trip>/<slug>` (e.g. `2024/haus-der-liebe`), checked at build time. No other markup. (Labelled links were added in #11: "link in the comments" reads better as a Hebrew label than as a bare address, and one post links to another.)
+- Web and email addresses in the text become links by themselves. `[label](target)` makes a link with its own label; the target is a web address, a `mailto:` address, or another post as `<trip>/<slug>` (e.g. `2024/haus-der-liebe`), checked at build time; with the new addresses (decision 21) this becomes the slug alone. No other markup besides `## ` headings. (Labelled links were added in #11: "link in the comments" reads better as a Hebrew label than as a bare address, and one post links to another.)
 - Each line of a Facebook post is a paragraph, so converted posts get a blank line between lines.
-- The folder name gives the URL slug (`tempelhof`); the date prefix keeps folders in order.
+- The folder name gives the URL slug (`teufelsberg`), which must be unique across the site; the date prefix keeps folders in order.
 - Photos are every image in the folder, in file-name order, resized at build time to 1600px and 800px wide with `srcset` and lazy loading.
 
 ## 6. Getting the posts out of Facebook
@@ -160,10 +193,29 @@ Changed when the issues were created: the skill comes first, so the remaining po
 
 Changed when the issues were created: the map row was split, since no post has coordinates yet and checking them is content work of its own (#28); tag URLs use Latin names mapped in `src/berlin/site.py`, and a `tags/` page lists every tag (#27).
 
+### M4 — A guide, not a diary
+
+The site is reorganised by topic and redesigned as a guide, following the design sketches approved on 20 December 2026 (decisions 16–22).
+
+| #   | Issue                                                                                     | Area    | GitHub |
+| --- | ----------------------------------------------------------------------------------------- | ------- | ------ |
+| 19  | This plan: the guide redesign, decisions 16–22, the new pages and post format             | docs    | #38    |
+| 20  | Post format: `line`, `also`, `kind`, `area`, `lead`, `fact`, `checked`, `cover`, `## ` headings; validated, with tests | content | #39    |
+| 21  | Fill the new fields in all 13 posts; rewrite openings tied to a time ("שוב יולי ושוב ברלין"); write each line's intro | content | #40    |
+| 22  | Design foundation: the two fonts in `static/fonts/`, the colours, the header with the lines and search, the footer, dark mode; update `rtl-check` | design  | #41    |
+| 23  | Article page: lead, "checked on", photo grid, "in short" box, numbered stops on walks, its places linked to the map (no tiles on the page, decision 14), related articles, the author box | build   | #42    |
+| 24  | Line pages and "מתחילים כאן"; the new addresses; redirect pages for the old post and year addresses; the map, feed and sitemap use the new addresses | build   | #43    |
+| 25  | Home page in the new layout; search on its own page                                       | build   | #44    |
+| 26  | About page with my email, linked from the footer; the reserved home-page slot for the offer (hidden until there is one) | build   | #45    |
+
+**Result:** the site reads as a guide to Berlin, and has room for the offer.
+
 ### Later, maybe
 
 - A custom domain.
-- A "practical Berlin" page: transport, where to stay, what I would do on a first visit.
+- The offer (decision 22): trip-planning consultations, maybe tours; the home-page slot filled; whether articles get a call to action after all.
+- More practical guides in "מתחילים כאן", such as what I would do on a first visit.
+- New lines, when the content calls for one.
 
 ## 8. Skills
 
@@ -190,6 +242,7 @@ Adapted from the `wedding` project where they fit; each arrives with the issue t
 
 ## 10. Open questions
 
-None right now. The site's name (#12), the date shown (#11) and how I am named and the font (#8) are decisions in §3 and §5.
+- Which email address the about page shows. It is public, so it will get spam; an address kept for the site is safer than a personal one. Needed for issue 26.
+- The offer (decision 22): what exactly is sold and its price. Decided before the home-page slot is filled.
 
-How I am named and the font were decided in #8 (§3, decisions 12–13). The intro text is a draft in `src/berlin/site.py`, to be edited freely.
+The site's name (#12), how I am named (#8) and the fonts and dates (M4) are decisions in §3. The intro text and the lines' intros are drafts in `src/berlin/site.py`, to be edited freely.
