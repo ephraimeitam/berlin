@@ -11,6 +11,34 @@ class SiteTest(unittest.TestCase):
         self.assertRegex(SITE.url, r"^https://[^/]+/(?:[^/]+/)*$")
 
 
+class LinesTest(unittest.TestCase):
+    def test_the_five_lines_in_order(self) -> None:
+        self.assertEqual(list(SITE.lines), ["start", "jewish", "nature", "art", "walks"])
+
+    def test_every_line_has_a_name_a_colour_and_an_intro(self) -> None:
+        for key, line in SITE.lines.items():
+            with self.subTest(line=key):
+                self.assertRegex(key, SLUG)
+                self.assertTrue(line.name)
+                self.assertRegex(line.colour, r"^#[0-9A-F]{6}$")
+                self.assertTrue(line.intro)
+
+    def test_colours_follow_decision_19(self) -> None:
+        self.assertEqual(
+            {key: line.colour for key, line in SITE.lines.items()},
+            {
+                "start": "#F2C200",
+                "jewish": "#1F5FA8",
+                "nature": "#2E7D4F",
+                "art": "#C8412B",
+                "walks": "#6B3FA0",
+            },
+        )
+
+    def test_the_kinds(self) -> None:
+        self.assertEqual(SITE.kinds, ("מקום", "מסלול", "מדריך", "טיפ"))
+
+
 class TagsTest(unittest.TestCase):
     def test_every_tag_has_its_own_address_name(self) -> None:
         names = list(SITE.tags.values())

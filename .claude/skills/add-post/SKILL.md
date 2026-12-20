@@ -22,9 +22,17 @@ Arguments (optional): a path in `facebook-export/posts/`, or nothing for pasted 
 Show the user, in Hebrew where the reader will see it:
 
 - **Title**: short, Hebrew, says what the place or tip is. Facebook posts have none; write one from the text.
-- **Slug**: lower-case Latin letters, digits and hyphens, from the place's own name where there is one (`boros`, `haus-der-liebe`, `kw-fotografiska`). Must not repeat a slug already used in that trip.
+- **Slug**: lower-case Latin letters, digits and hyphens, from the place's own name where there is one (`boros`, `haus-der-liebe`, `kw-fotografiska`). Must not repeat a slug already used by any post: the slug is the article's address.
 - **Trip** and **date**.
+- **Line**: the main line, one of the keys of `lines` in `src/berlin/site.py` (`start`, `jewish`, `nature`, `art`, `walks`), and optionally `also`, other lines it appears in. Never a line for food (decision 17).
+- **Kind**: מקום, מסלול, מדריך or טיפ.
+- **Area**: the neighbourhood, or כל העיר; optional.
+- **Lead**: one Hebrew sentence for under the title and on cards. Write it from the text; do not add facts that are not there.
+- **Facts**: the "in short" box, as `label | value` pairs (משך, מתחילים, מחיר…), only what the text says or the user gives; optional.
+- **Checked**: the year and month the details were last checked, `YYYY-MM`. Ask; for a post written now it is this month.
+- **Cover**: the photo for cards and link previews, if not the first.
 - **Tags**: 2–4 Hebrew tags. Reuse tags already on the site before inventing new ones: they are the keys of `tags` in `src/berlin/site.py`. A new tag also needs a Latin address name there (`"אגמים": "lakes"`): propose it with the tag.
+- **Headings**: in a longer article, where a `## ` heading would help (in a מסלול, one per stop). Headings are added text: list each one.
 - **Every change** you intend to make to the text (step 3), each with its reason.
 
 Write nothing until the user approves. Change what they correct.
@@ -52,10 +60,20 @@ posts/<yyyy-mm-dd>-<slug>/
 title: <Hebrew title>
 date: <yyyy-mm-dd>
 trip: <year>
+line: <start|jewish|nature|art|walks>
+also: <line>, <line>
+kind: <מקום|מסלול|מדריך|טיפ>
+area: <neighbourhood>
+lead: <one sentence>
+fact: <label> | <value>
+checked: <yyyy-mm>
+cover: <photo file name>
 tags: <tag>, <tag>
 ---
 <text>
 ```
+
+`also`, `area`, `fact` (repeat the line for each fact) and `cover` are optional; leave out a line rather than leave it empty. A line of the text that starts with `## ` is a heading.
 
 `places:` is optional; add one only with coordinates you have checked, never from memory.
 

@@ -6,6 +6,9 @@ The format is described in docs/PLAN.md §5:
         post.txt     header lines, a "---" line, then the text
         01.jpg ...   photos, shown in file-name order
 
+A line of the text that starts with "## " is a heading; in a post's paragraphs it
+is a paragraph of its own, still starting with "## " (see ``is_heading``).
+
 In the text, web and email addresses become links by themselves, and
 [label](target) makes a link with its own label. The target is a web address,
 a mailto: address, or another post as <trip>/<slug>, e.g. 2024/haus-der-liebe.
@@ -22,12 +25,25 @@ SEPARATOR = "---"
 PHOTO_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".webp"})
 
 REQUIRED_KEYS = ("title", "date", "trip")
-OPTIONAL_KEYS = ("tags", "places")
-REPEATABLE_KEYS = frozenset({"places"})
+OPTIONAL_KEYS = (
+    "tags",
+    "places",
+    "line",
+    "also",
+    "kind",
+    "area",
+    "lead",
+    "fact",
+    "checked",
+    "cover",
+)
+REPEATABLE_KEYS = frozenset({"places", "fact"})
+HEADING_MARK = "## "
 
 FOLDER_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*)$")
 TRIP = re.compile(r"^\d{4}$")
 PLACE = re.compile(r"^(?P<name>[^|]+)\|\s*(?P<lat>-?\d+(?:\.\d+)?)\s*,\s*(?P<lon>-?\d+(?:\.\d+)?)$")
+CHECKED = re.compile(r"^\d{4}-(?:0[1-9]|1[0-2])$")
 BLANK_LINES = re.compile(r"\n\s*\n")
 LABELLED_LINK = re.compile(r"\[(?P<label>[^\]\n]+)\]\((?P<target>[^)\s]*)\)")
 INTERNAL_TARGET = re.compile(r"^(?P<trip>\d{4})/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)$")
@@ -53,6 +69,14 @@ class Place:
 
 
 @dataclass(frozen=True)
+class Fact:
+    """One line of an article's "in short" box: a label and its value."""
+
+    label: str
+    value: str
+
+
+@dataclass(frozen=True)
 class Post:
     slug: str
     title: str
@@ -62,6 +86,19 @@ class Post:
     places: tuple[Place, ...]
     paragraphs: tuple[str, ...]
     photos: tuple[Path, ...]
+    line: str | None = None
+    also: tuple[str, ...] = ()
+    kind: str | None = None
+    area: str | None = None
+    lead: str | None = None
+    facts: tuple[Fact, ...] = ()
+    checked: str | None = None
+    cover: str | None = None
+
+
+def is_heading(paragraph: str) -> bool:
+    """Whether a paragraph of ``Post.paragraphs`` is a "## " heading."""
+    return paragraph.startswith(HEADING_MARK)
 
 
 @dataclass(frozen=True)
@@ -76,22 +113,30 @@ class _Header:
         return self.values.get(key, [])
 
 
-def read_posts(root: Path, known_tags: Collection[str] | None = None) -> list[Post]:
+def read_posts(
+    root: Path,
+    known_tags: Collection[str] | None = None,
+    known_lines: Collection[str] | None = None,
+    known_kinds: Collection[str] | None = None,
+) -> list[Post]:
     """Read every post folder under ``root``, oldest first.
 
-    With ``known_tags``, a post using any other tag is an error.
+    With ``known_tags``, ``known_lines`` or ``known_kinds``, a post using any other
+    tag, line or kind is an error. A slug is used by one post only: it is the
+    article's address.
     """
     folders = sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith("."))
-    posts = [read_post(folder, known_tags) for folder in folders]
+    posts = [read_post(folder, known_tags, known_lines, known_kinds) for folder in folders]
     seen: dict[tuple[str, str], Path] = {}
+    slugs: dict[str, Path] = {}
     for folder, post in zip(folders, posts, strict=True):
-        key = (post.trip, post.slug)
-        if key in seen:
+        if post.slug in slugs:
             raise PostError(
                 folder / POST_FILE,
-                f"trip {post.trip} already has a post with the slug '{post.slug}' ({seen[key]})",
+                f"the slug '{post.slug}' is already used by another post ({slugs[post.slug]})",
             )
-        seen[key] = folder
+        slugs[post.slug] = folder
+        seen[(post.trip, post.slug)] = folder
     for folder, post in zip(folders, posts, strict=True):
         for trip, slug in internal_links(post):
             if (trip, slug) not in seen:
@@ -112,7 +157,12 @@ def internal_links(post: Post) -> list[tuple[str, str]]:
     return found
 
 
-def read_post(folder: Path, known_tags: Collection[str] | None = None) -> Post:
+def read_post(
+    folder: Path,
+    known_tags: Collection[str] | None = None,
+    known_lines: Collection[str] | None = None,
+    known_kinds: Collection[str] | None = None,
+) -> Post:
     """Read one post folder."""
     path = folder / POST_FILE
     match = FOLDER_NAME.match(folder.name)
@@ -129,7 +179,13 @@ def read_post(folder: Path, known_tags: Collection[str] | None = None) -> Post:
     except UnicodeDecodeError as error:
         raise PostError(path, f"not UTF-8 text ({error.reason})") from error
     return parse_post(
-        text, path, slug=match.group(2), photos=_photos(folder), known_tags=known_tags
+        text,
+        path,
+        slug=match.group(2),
+        photos=_photos(folder),
+        known_tags=known_tags,
+        known_lines=known_lines,
+        known_kinds=known_kinds,
     )
 
 
@@ -139,10 +195,13 @@ def parse_post(
     slug: str,
     photos: tuple[Path, ...] = (),
     known_tags: Collection[str] | None = None,
+    known_lines: Collection[str] | None = None,
+    known_kinds: Collection[str] | None = None,
 ) -> Post:
     """Parse the contents of a post.txt. ``path`` is used only in error messages.
 
-    With ``known_tags``, a tag outside it is an error.
+    With ``known_tags``, a tag outside it is an error; likewise a line (``line`` and
+    ``also``) outside ``known_lines`` and a ``kind`` outside ``known_kinds``.
     """
     lines = text.removeprefix("﻿").splitlines()
     header, body_start = _read_header(lines, path)
@@ -170,6 +229,30 @@ def parse_post(
                 )
     places = tuple(_place(value, path, line) for line, value in header.all("places"))
 
+    line = _optional(header, "line", path)
+    if line and known_lines is not None and line[1] not in known_lines:
+        raise PostError(path, _unknown("line", line[1], known_lines), line[0])
+    also_entry = _optional(header, "also", path)
+    also = tuple(n.strip() for n in also_entry[1].split(",") if n.strip()) if also_entry else ()
+    if also_entry:
+        _check_also(also, also_entry[0], line, known_lines, path)
+    kind = _optional(header, "kind", path)
+    if kind and known_kinds is not None and kind[1] not in known_kinds:
+        raise PostError(path, _unknown("kind", kind[1], known_kinds), kind[0])
+    area = _optional(header, "area", path)
+    lead = _optional(header, "lead", path)
+    facts = tuple(_fact(value, path, number) for number, value in header.all("fact"))
+    checked = _optional(header, "checked", path)
+    if checked and not CHECKED.match(checked[1]):
+        raise PostError(
+            path,
+            f"checked must be a year and month such as 2026-07, got '{checked[1]}'",
+            checked[0],
+        )
+    cover = _optional(header, "cover", path)
+    if cover and cover[1] not in {photo.name for photo in photos}:
+        raise PostError(path, f"cover '{cover[1]}' is not a photo in the post's folder", cover[0])
+
     for index in range(body_start, len(lines)):
         for match in LABELLED_LINK.finditer(lines[index]):
             target = match["target"]
@@ -183,7 +266,7 @@ def parse_post(
     body = "\n".join(line.rstrip() for line in lines[body_start:]).strip()
     if not body:
         raise PostError(path, "the post has no text after the --- line", len(lines))
-    paragraphs = tuple(p.strip() for p in BLANK_LINES.split(body) if p.strip())
+    paragraphs = _paragraphs(body)
 
     return Post(
         slug=slug,
@@ -194,7 +277,70 @@ def parse_post(
         places=places,
         paragraphs=paragraphs,
         photos=photos,
+        line=line[1] if line else None,
+        also=also,
+        kind=kind[1] if kind else None,
+        area=area[1] if area else None,
+        lead=lead[1] if lead else None,
+        facts=facts,
+        checked=checked[1] if checked else None,
+        cover=cover[1] if cover else None,
     )
+
+
+def _paragraphs(body: str) -> tuple[str, ...]:
+    """Split the text at blank lines, and make each "## " line a paragraph of its own."""
+    paragraphs: list[str] = []
+    for block in BLANK_LINES.split(body):
+        current: list[str] = []
+        for text_line in block.strip().split("\n"):
+            if text_line.startswith(HEADING_MARK):
+                if current:
+                    paragraphs.append("\n".join(current))
+                    current = []
+                paragraphs.append(text_line.strip())
+            elif text_line.strip() or current:
+                current.append(text_line)
+        if current:
+            paragraphs.append("\n".join(current).strip())
+    return tuple(paragraphs)
+
+
+def _optional(header: _Header, key: str, path: Path) -> tuple[int, str] | None:
+    """The line number and value of an optional key; an empty value is a mistake."""
+    entry = header.one(key)
+    if entry is not None and not entry[1]:
+        raise PostError(path, f"'{key}' is empty: give it a value or remove the line", entry[0])
+    return entry
+
+
+def _unknown(key: str, value: str, known: Collection[str]) -> str:
+    return f"unknown {key} '{value}' (known: {', '.join(sorted(known))})"
+
+
+def _check_also(
+    also: tuple[str, ...],
+    number: int,
+    line: tuple[int, str] | None,
+    known_lines: Collection[str] | None,
+    path: Path,
+) -> None:
+    if line is None:
+        raise PostError(path, "'also' needs a 'line': the article's main line", number)
+    for name in also:
+        if known_lines is not None and name not in known_lines:
+            raise PostError(path, _unknown("line", name, known_lines), number)
+        if name == line[1]:
+            raise PostError(path, f"'also' repeats the main line '{name}'", number)
+    if len(set(also)) != len(also):
+        raise PostError(path, "'also' lists a line more than once", number)
+
+
+def _fact(value: str, path: Path, number: int) -> Fact:
+    label, bar, text = value.partition("|")
+    if not (bar and label.strip() and text.strip()):
+        raise PostError(path, f"fact must be 'label | value', got '{value}'", number)
+    return Fact(label.strip(), text.strip())
 
 
 def _read_header(lines: list[str], path: Path) -> tuple[_Header, int]:

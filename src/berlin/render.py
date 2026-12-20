@@ -10,7 +10,7 @@ from html import escape
 from string import Template
 from xml.sax.saxutils import escape as xml_escape
 
-from berlin.content import INTERNAL_TARGET, LABELLED_LINK, Post
+from berlin.content import HEADING_MARK, INTERNAL_TARGET, LABELLED_LINK, Post, is_heading
 from berlin.images import Photo, Size
 from berlin.site import Site
 
@@ -208,7 +208,7 @@ def summary(text: str, length: int = DESCRIPTION_LENGTH) -> str:
 
 def opening(post: Post, length: int = DESCRIPTION_LENGTH) -> str:
     """The start of the post's text, across paragraphs, to about ``length`` characters."""
-    return summary(" ".join(post.paragraphs), length)
+    return summary(" ".join(p for p in post.paragraphs if not is_heading(p)), length)
 
 
 def page_url(site: Site, path: str) -> str:
@@ -509,7 +509,7 @@ def post_content(
         f'<time datetime="{post.date.isoformat()}">{hebrew_date(post.date)}</time>'
         f' · <a href="../">{escape(trip_title(post.trip))}</a>'
     )
-    body = "\n".join(f"<p>{format_text(p)}</p>" for p in post.paragraphs)
+    body = "\n".join(_block(p) for p in post.paragraphs)
     parts = [
         # Search indexes the title and text only (data-pagefind-body / -ignore).
         "<article data-pagefind-body>",
@@ -533,6 +533,13 @@ def post_content(
         )
     parts.append("</article>")
     return "\n".join(parts)
+
+
+def _block(paragraph: str) -> str:
+    """A paragraph as ``<p>``, or a "## " heading as ``<h2>``."""
+    if is_heading(paragraph):
+        return f"<h2>{format_text(paragraph.removeprefix(HEADING_MARK).strip())}</h2>"
+    return f"<p>{format_text(paragraph)}</p>"
 
 
 def photo_list(photos: Sequence[Photo]) -> str:
