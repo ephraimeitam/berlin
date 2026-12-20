@@ -1,4 +1,4 @@
-// Search on the home page (#30). Pagefind's UI and index are written into
+// Search on its own page, /search/ (#30, #44). Pagefind's UI and index are written into
 // pagefind/ by the build; the UI takes its Hebrew text and right-to-left layout
 // from <html lang="he">, and its links follow wherever pagefind/ is served.
 (function () {

@@ -1,5 +1,6 @@
 """End to end: a small fake posts/ folder built into a temporary directory."""
 
+import dataclasses
 import json
 import re
 import shutil
@@ -43,14 +44,15 @@ SITE = Site(
     intro=(),
     url="https://example.org/berlin/",
     tags={"פארקים": "parks", "אמנות": "art"},
-    lines=REAL_SITE.lines,
+    # The real site's lines, without the photos they name from the real posts.
+    lines={k: dataclasses.replace(v, photo=("", "")) for k, v in REAL_SITE.lines.items()},
     kinds=REAL_SITE.kinds,
 )
 
 
-# Addresses the header, footer and articles link to before the pages exist: the search
-# page arrives in #44, the about page in #45. Remove each entry as its page lands.
-PENDING = {"search", "about"}
+# Addresses the header, footer and articles link to before the page exists: the about
+# page arrives in #45. Remove the entry when it lands.
+PENDING = {"about"}
 
 
 class BuildTest(unittest.TestCase):
@@ -94,6 +96,7 @@ class BuildTest(unittest.TestCase):
                 "jewish/index.html",
                 "map/index.html",
                 "nature/index.html",
+                "search/index.html",
                 "start/index.html",
                 "tags/art/index.html",
                 "tags/index.html",
@@ -307,7 +310,7 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(
             sorted(self.pages()),
             ["art/index.html", "index.html", "jewish/index.html", "nature/index.html"]
-            + ["start/index.html", "walks/index.html"],
+            + ["search/index.html", "start/index.html", "walks/index.html"],
         )
 
     def test_a_broken_post_stops_the_build(self) -> None:
@@ -329,7 +332,6 @@ class BuildTest(unittest.TestCase):
         )
         self.assertNotIn("boros", art)
         self.assertIn('href="../../tags/parks/"', pages["walks/tempelhof/index.html"])
-        self.assertIn('href="tags/"', pages["index.html"])
 
     def test_every_map_pin_links_to_a_post_and_leaflet_is_published(self) -> None:
         build(self.output, self.source, SITE)
@@ -345,6 +347,16 @@ class BuildTest(unittest.TestCase):
         self.assertIn('<link rel="stylesheet" href="../static/leaflet/leaflet.css">', html)
         for name in ("leaflet/leaflet.js", "leaflet/leaflet.css", "leaflet/LICENSE", "map.js"):
             self.assertTrue((self.output / "static" / name).is_file(), name)
+
+    def test_the_header_search_button_opens_the_search_page(self) -> None:
+        build(self.output, self.source, SITE)
+        pages = self.pages()
+
+        self.assertIn('class="icon-button search-button" href="./search/"', pages["index.html"])
+        self.assertIn('href="../../search/"', pages["walks/boros/index.html"])
+        search = pages["search/index.html"]
+        self.assertIn('<div id="search"></div>', search)
+        self.assertNotIn('id="search"', pages["index.html"])
 
     def test_search_indexes_the_posts_only(self) -> None:
         build(self.output, self.source, SITE)

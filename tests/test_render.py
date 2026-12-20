@@ -1,3 +1,4 @@
+import dataclasses
 import datetime
 import json
 import re
@@ -20,6 +21,7 @@ from berlin.render import (
     hebrew_date,
     isolate_latin,
     map_content,
+    map_sketch,
     opening,
     photo_gallery,
     photo_list,
@@ -47,7 +49,8 @@ SITE = Site(
     intro=("שלום",),
     url="https://example.org/berlin/",
     tags={"פארקים": "parks", "שכונות": "neighbourhoods", "אגמים": "lakes", "טבע": "nature"},
-    lines=REAL_SITE.lines,
+    # The real site's lines, without the photos they name from the real posts.
+    lines={k: dataclasses.replace(v, photo=("", "")) for k, v in REAL_SITE.lines.items()},
     kinds=REAL_SITE.kinds,
     author_line="שורה על המחבר.",
 )
@@ -623,6 +626,7 @@ class SitePagesTest(unittest.TestCase):
                 "index.html",
                 "jewish/index.html",
                 "nature/index.html",
+                "search/index.html",
                 "start/index.html",
                 "tags/index.html",
                 "tags/neighbourhoods/index.html",
@@ -641,13 +645,6 @@ class SitePagesTest(unittest.TestCase):
     def test_articles_are_at_their_line_and_slug(self) -> None:
         self.assertEqual(post_url(self.posts[0]), "walks/old/")
         self.assertEqual(self.pages["walks/old/index.html"].title, "ישן")
-
-    def test_home_lists_the_latest_posts_and_no_trips(self) -> None:
-        home = self.pages["index.html"].content
-
-        self.assertLess(home.index('href="walks/b/"'), home.index('href="walks/a/"'))
-        self.assertNotIn("הנסיעות", home)
-        self.assertNotIn('href="2024/"', home)
 
     def test_old_addresses_are_redirect_pages(self) -> None:
         for path, target in (
@@ -707,12 +704,6 @@ class SitePagesTest(unittest.TestCase):
         self.assertIn('href="neighbourhoods/"', index)
         self.assertIn("פוסט אחד", index)
 
-    def test_home_links_to_the_tags(self) -> None:
-        home = self.pages["index.html"].content
-
-        self.assertIn('<a href="tags/parks/">פארקים</a>', home)
-        self.assertIn('href="tags/"', home)
-
     def test_no_tag_pages_without_tags(self) -> None:
         pages = site_pages(SITE, [make_post("a", "2024-07-28")])
 
@@ -732,23 +723,235 @@ class SitePagesTest(unittest.TestCase):
         self.assertIn('href="../static/leaflet/leaflet.css"', page.head)
         self.assertIn('href="map/"', pages["index.html"].content)
 
-    def test_home_has_the_search_box(self) -> None:
-        home = self.pages["index.html"]
 
-        self.assertIn('<div id="search"></div>', home.content)
-        self.assertIn('<script src="pagefind/pagefind-ui.js" defer></script>', home.content)
-        self.assertIn('<script src="static/search.js" defer></script>', home.content)
-        self.assertEqual(home.head, '<link rel="stylesheet" href="pagefind/pagefind-ui.css">')
+class HomeTest(unittest.TestCase):
+    """The home page (#44), with a site that has every setting."""
 
-    def test_home_without_posts_has_only_the_intro(self) -> None:
-        home, *others = site_pages(SITE, [])
+    def setUp(self) -> None:
+        def photo(n: int) -> Photo:
+            return Photo((Size(f"{n:02}-800.jpg", 800, 600), Size(f"{n:02}-1600.jpg", 1600, 1200)))
 
-        self.assertEqual([p.path for p in others], [f"{key}/index.html" for key in SITE.lines])
-        self.assertNotIn("search", home.content)
-        self.assertEqual(home.head, "")
+        files = (Path("01.jpg"), Path("02.jpg"))
+        self.posts = [
+            make_post(
+                "tour", "2022-07-26", title="סיור", line="start", kind="טיפ", photos=files[:1]
+            ),
+            make_post("bus", "2024-08-02", title="תחבורה", line="start", kind="מדריך"),
+            make_post(
+                "walk",
+                "2026-07-18",
+                title="מסלול יפה",
+                line="walks",
+                kind="מסלול",
+                facts=(Fact("משך", "2–5 שעות"), Fact("מתחילים", "S3 · Heerstraße")),
+                photos=files,
+                places=(Place("Teufelsberg", 52.4977, 13.243), Place("Gleis 17", 52.4881, 13.2557)),
+            ),
+            make_post(
+                "house",
+                "2024-07-28",
+                title="בית",
+                line="jewish",
+                photos=files[:1],
+                places=(Place("Haus", 52.5, 13.4),),
+            ),
+            make_post("lake", "2024-07-21", title="אגם", line="nature", photos=files[:1]),
+            make_post("art", "2024-07-19", title="אמנות", line="art", photos=files[:1]),
+            make_post("more", "2024-07-30", title="עוד", line="art", photos=files[:1]),
+        ]
+        self.photos = {
+            (p.trip, p.slug): tuple(photo(n) for n in range(1, len(p.photos) + 1))
+            for p in self.posts
+        }
+        self.site = Site(
+            name="אתר",
+            tagline="מדריך אישי",
+            author="אפרים",
+            intro=("על המחבר.",),
+            url="https://example.org/berlin/",
+            tags=SITE.tags,
+            lines=SITE.lines,
+            kinds=REAL_SITE.kinds,
+            headline="הכותרת",
+            hero_line="שורה על המחבר.",
+            hero_photo=("walk", "02.jpg"),
+            featured="walk",
+            more=("house", "lake", "more"),
+            about_title="נעים מאוד",
+        )
+        self.page = site_pages(self.site, self.posts, self.photos)[0]
+        self.html = self.page.content
 
-        self.assertIn("שלום", home.content)
-        self.assertNotIn("cards", home.content)
+    def test_hero_has_the_photo_headline_line_and_buttons(self) -> None:
+        hero = self.html.split("</section>")[0]
+
+        self.assertIn('<p class="eyebrow">מדריך אישי</p>', hero)
+        self.assertIn("<h1>הכותרת</h1>", hero)
+        self.assertIn("שורה על המחבר.", hero)
+        self.assertIn('<a class="button button-yellow" href="start/">מתחילים כאן</a>', hero)
+        self.assertIn('href="map/">כל המקומות על המפה</a>', hero)
+
+    def test_hero_photo_loads_at_once_with_a_srcset(self) -> None:
+        hero = self.html.split("</section>")[0]
+
+        self.assertIn('srcset="walks/walk/02-800.jpg 800w, walks/walk/02-1600.jpg 1600w"', hero)
+        self.assertIn('fetchpriority="high"', hero)
+        self.assertNotIn("loading=", hero)
+
+    def test_the_link_preview_uses_the_hero_photo(self) -> None:
+        self.assertEqual(self.page.image, Size("walks/walk/02-1600.jpg", 1600, 1200))
+        self.assertTrue(self.page.full)
+
+    def test_start_band_lists_the_start_articles_only(self) -> None:
+        band = self.html.split('<section class="start-band">')[1].split("</section>")[0]
+
+        self.assertIn('href="start/tour/"', band)
+        self.assertIn('href="start/bus/"', band)
+        self.assertNotIn("walks/", band)
+        self.assertIn('href="start/">לכל המדריכים</a>', band)
+
+    def test_four_lines_as_cards_with_photo_badge_count_and_intro(self) -> None:
+        cards = self.html.split('<ul class="home-line-cards">')[1].split("</ul>")[0]
+
+        self.assertEqual(cards.count("<li>"), 4)
+        self.assertNotIn('href="start/"', cards)
+        for key, line in REAL_SITE.lines.items():
+            if key != "start":
+                self.assertIn(f'href="{key}/"', cards)
+                self.assertIn(f'<span class="badge" aria-hidden="true">{line.badge}</span>', cards)
+        art = cards.split('<li><a class="line-art"')[1].split("</li>")[0]
+        self.assertIn("2 כתבות", art)
+        self.assertIn('src="art/more/01-800.jpg"', art)
+        self.assertIn("בונקר שהפך לגלריה", art)
+        self.assertIn("כתבה אחת", cards.split('<li><a class="line-nature"')[1])
+
+    def test_a_line_can_name_its_card_photo(self) -> None:
+        lines = {
+            **self.site.lines,
+            "art": dataclasses.replace(REAL_SITE.lines["art"], photo=("art", "01.jpg")),
+        }
+        site = dataclasses.replace(self.site, lines=lines)
+
+        home = site_pages(site, self.posts, self.photos)[0].content
+
+        art = home.split('<li><a class="line-art"')[1].split("</li>")[0]
+        self.assertIn('src="art/art/01-800.jpg"', art)
+        lines["art"] = dataclasses.replace(lines["art"], photo=("art", "09.jpg"))
+        with self.assertRaisesRegex(ValueError, "no photo '09.jpg'"):
+            site_pages(site, self.posts, self.photos)
+
+    def test_featured_article_shows_its_facts_as_chips(self) -> None:
+        featured = self.html.split('<section class="wrap wrap-wide home-featured">')[1]
+        featured = featured.split("</section>")[0]
+
+        self.assertIn('href="walks/walk/"', featured)
+        self.assertIn("מסלול מומלץ", featured)
+        self.assertIn("<h2>מסלול יפה</h2>", featured)
+        self.assertIn('<ul class="chips"><li><bdi dir="ltr">2–5</bdi> שעות</li>', featured)
+        self.assertIn(
+            '<li><bdi dir="ltr">S3</bdi> · <bdi dir="ltr">Heerstraße</bdi></li>', featured
+        )
+
+    def test_more_places_are_the_three_chosen_articles(self) -> None:
+        more = self.html.split("עוד מקומות שאהבתי")[1].split("</section>")[0]
+
+        self.assertEqual(more.count("<li>"), 3)
+        for href in ("jewish/house/", "nature/lake/", "art/more/"):
+            self.assertIn(f'href="{href}"', more)
+
+    def test_the_dark_band_counts_the_places_and_links_to_the_map(self) -> None:
+        band = self.html.split('<section class="map-band">')[1].split("</section>")[0]
+
+        self.assertIn("3 מקומות, כל אחד עם הסיפור שלו", band)
+        self.assertIn('<a class="button button-yellow" href="map/">לפתוח את המפה</a>', band)
+        self.assertEqual(band.count("<circle"), 3)
+        self.assertIn('class="dot line-jewish"', band)
+        for loaded in ("<script", "openstreetmap", "leaflet"):
+            self.assertNotIn(loaded, band.lower())
+
+    def test_about_section_links_to_the_about_page(self) -> None:
+        about = self.html.split('class="wrap wrap-wide home-about"')[1]
+
+        self.assertIn("<h2>נעים מאוד</h2>", about)
+        self.assertIn("<p>על המחבר.</p>", about)
+        self.assertIn('<a class="more-link" href="about/">עוד עליי</a>', about)
+
+    def test_sections_come_in_the_sketch_s_order(self) -> None:
+        marks = ["hero", "start-band", "home-lines", "home-featured", "home-more", "map-band"]
+        marks.append("home-about")
+        positions = [
+            self.html.index(f'class="{m}') if f'class="{m}' in self.html else self.html.index(m)
+            for m in marks
+        ]
+
+        self.assertEqual(positions, sorted(positions))
+
+    def test_no_search_box_publication_date_or_trip_on_the_home_page(self) -> None:
+        for gone in ('id="search"', "pagefind", "<time", "הנסיעות", "data-pagefind-body"):
+            self.assertNotIn(gone, self.html)
+
+    def test_a_missing_article_or_photo_in_the_settings_is_an_error(self) -> None:
+        for change, message in (
+            ({"hero_photo": ("walk", "99.jpg")}, "no photo '99.jpg'"),
+            ({"hero_photo": ("nowhere", "01.jpg")}, "no article 'nowhere'"),
+            ({"featured": "nowhere"}, "no article 'nowhere'"),
+            ({"more": ("house", "nowhere")}, "no article 'nowhere'"),
+        ):
+            with self.subTest(change=change):
+                site = dataclasses.replace(self.site, **change)
+
+                with self.assertRaisesRegex(ValueError, message):
+                    site_pages(site, self.posts, self.photos)
+
+    def test_empty_settings_leave_the_sections_out(self) -> None:
+        site = dataclasses.replace(
+            self.site, headline="", hero_photo=("", ""), featured="", more=(), about_title=""
+        )
+
+        home = site_pages(site, self.posts, self.photos)[0]
+
+        for gone in ('class="hero"', "home-featured", "home-more", "home-about"):
+            self.assertNotIn(gone, home.content)
+        self.assertIn("start-band", home.content)
+        self.assertIsNone(home.image)
+
+    def test_a_site_without_places_has_no_map_band(self) -> None:
+        posts = [dataclasses.replace(p, places=()) for p in self.posts]
+
+        home = site_pages(self.site, posts, self.photos)[0].content
+
+        self.assertNotIn("map-band", home)
+
+    def test_the_map_sketch_places_dots_by_coordinates(self) -> None:
+        svg = map_sketch(self.posts)
+        dots = re.findall(r'cx="([\d.]+)" cy="([\d.]+)"', svg)
+
+        self.assertEqual(len(dots), 3)
+        self.assertEqual(len(set(dots)), 3)
+        for x, y in dots:
+            self.assertTrue(0 < float(x) < 460 and 0 < float(y) < 340)
+        circles = re.findall(r'<circle class="dot (line-\w+)" r="8" cx="([\d.]+)"', svg)
+        westmost = min(circles, key=lambda c: float(c[1]))
+        self.assertEqual(westmost[0], "line-walks", "Teufelsberg is the westmost place")
+
+
+class SearchPageTest(unittest.TestCase):
+    def test_the_search_page_holds_the_pagefind_search(self) -> None:
+        pages = {p.path: p for p in site_pages(SITE, [make_post("a", "2024-07-28")])}
+
+        page = pages["search/index.html"]
+        self.assertEqual((page.depth, page.title), (1, "חיפוש"))
+        self.assertIn('<div id="search"></div>', page.content)
+        self.assertIn('<script src="../pagefind/pagefind-ui.js" defer></script>', page.content)
+        self.assertIn('<script src="../static/search.js" defer></script>', page.content)
+        self.assertEqual(page.head, '<link rel="stylesheet" href="../pagefind/pagefind-ui.css">')
+
+    def test_only_articles_are_marked_for_indexing(self) -> None:
+        pages = site_pages(SITE, [make_post("a", "2024-07-28")])
+
+        marked = [p.path for p in pages if "data-pagefind-body" in p.content]
+
+        self.assertEqual(marked, ["walks/a/index.html"])
 
 
 class RenderPageTest(unittest.TestCase):
@@ -937,6 +1140,7 @@ class FeedAndSitemapTest(unittest.TestCase):
             urls,
             [
                 "https://example.org/berlin/",
+                "https://example.org/berlin/search/",
                 "https://example.org/berlin/walks/a/",
                 "https://example.org/berlin/start/",
                 "https://example.org/berlin/jewish/",

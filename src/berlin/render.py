@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -371,16 +372,29 @@ def site_pages(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = 
     post uses must be in ``site.tags``.
     """
     photos = photos or {}
-    newest_first = sorted(posts, key=lambda p: (p.date, p.slug), reverse=True)
     post_urls = {post.slug: post_url(post) for post in posts}
+    hero = None
+    if site.hero_photo[0] and posts:
+        post, photo = _photo_for(site, posts, photos, *site.hero_photo)
+        largest = photo.largest
+        hero = Size(f"{post_url(post)}{largest.file}", largest.width, largest.height)
     pages = [
         Page(
             "index.html",
-            home_content(site, newest_first),
+            home_content(site, posts, photos),
             depth=0,
-            head='<link rel="stylesheet" href="pagefind/pagefind-ui.css">' if posts else "",
-            description=summary(site.intro[0]) if site.intro else site.tagline,
-        )
+            description=site.hero_line or (summary(site.intro[0]) if site.intro else site.tagline),
+            image=hero,
+            full=True,
+        ),
+        Page(
+            "search/index.html",
+            search_content(),
+            depth=1,
+            title="חיפוש",
+            head='<link rel="stylesheet" href="../pagefind/pagefind-ui.css">',
+            description="חיפוש בכל הכתבות באתר",
+        ),
     ]
     for post in sorted(posts, key=lambda p: (p.date, p.slug)):
         post_photos = photos.get((post.trip, post.slug), ())
@@ -485,31 +499,223 @@ def redirect_page(path: str, target: str) -> Page:
     )
 
 
-def home_content(site: Site, posts: Sequence[Post]) -> str:
-    """The home page, as it was before the redesign minus the trip pages (#43): intro,
-    search, the latest posts, the map and the tags. The new layout is #44."""
-    intro = "\n".join(f"<p>{isolate_latin(p)}</p>" for p in site.intro)
-    parts = [f'<section class="intro">\n{intro}\n</section>']
-    if posts:
-        # Pagefind writes its index and search UI into pagefind/ after the build.
-        parts.append(
-            '<section class="search" aria-label="חיפוש">\n<div id="search"></div>\n'
-            '<script src="pagefind/pagefind-ui.js" defer></script>\n'
-            '<script src="static/search.js" defer></script>\n</section>'
+def _photo_for(
+    site: Site, posts: Sequence[Post], photos: PhotosByPost, slug: str, file: str
+) -> tuple[Post, Photo]:
+    """The photo named ``file`` of the post ``slug``, as the home page's settings in
+    ``site.py`` name it. A name that does not exist is a mistake in the settings."""
+    for post in posts:
+        if post.slug == slug:
+            names = [path.name for path in post.photos]
+            if file not in names:
+                raise ValueError(f"site.py: the article '{slug}' has no photo '{file}'")
+            return post, photos[(post.trip, post.slug)][names.index(file)]
+    raise ValueError(f"site.py: there is no article '{slug}'")
+
+
+def _find_post(posts: Sequence[Post], slug: str) -> Post:
+    for post in posts:
+        if post.slug == slug:
+            return post
+    raise ValueError(f"site.py: there is no article '{slug}'")
+
+
+def _line_cover(
+    line: str, posts: Sequence[Post], photos: PhotosByPost
+) -> tuple[Post, Photo] | None:
+    """The first article of a line that has a photo, with its cover."""
+    for post in line_posts(line, posts):
+        cover = cover_photo(post, photos.get((post.trip, post.slug), ()))
+        if cover:
+            return post, cover
+    return None
+
+
+def map_sketch(posts: Sequence[Post]) -> str:
+    """A small drawing of where the places are: a dot in each article's line colour at
+    each place, from its real coordinates (no tiles, no streets; decision 14)."""
+    spots = [(place.lat, place.lon, post.line) for post in posts for place in post.places]
+    width, height, pad = 460, 340, 28
+    lats = [lat for lat, _, _ in spots]
+    lons = [lon for _, lon, _ in spots]
+    stretch = math.cos(math.radians(sum(lats) / len(lats)))
+    span_x = max((max(lons) - min(lons)) * stretch, 1e-9)
+    span_y = max(max(lats) - min(lats), 1e-9)
+    scale = min((width - 2 * pad) / span_x, (height - 2 * pad) / span_y)
+    mid_x, mid_y = (max(lons) + min(lons)) / 2, (max(lats) + min(lats)) / 2
+    dots = "".join(
+        f'<circle class="dot line-{line}" r="8" '
+        f'cx="{width / 2 + (lon - mid_x) * stretch * scale:.1f}" '
+        f'cy="{height / 2 - (lat - mid_y) * scale:.1f}"/>'
+        for lat, lon, line in sorted(spots)
+    )
+    return (
+        f'<svg class="map-sketch" viewBox="0 0 {width} {height}" aria-hidden="true" '
+        f'focusable="false">{dots}</svg>'
+    )
+
+
+def home_content(site: Site, posts: Sequence[Post], photos: PhotosByPost | None = None) -> str:
+    """The home page, as in the approved sketch (docs/PLAN.md §4, Home): a headline over
+    a large photo, "מתחילים כאן", the lines as cards, a featured article, three more,
+    the map, and a short about. A section whose settings in ``site.py`` are empty is
+    left out. A slug or photo named there that does not exist raises ``ValueError``.
+    """
+    photos = photos or {}
+    parts = []
+    if site.headline:
+        parts.append(_hero(site, posts, photos))
+    start = line_posts("start", posts) if "start" in site.lines else []
+    if start:
+        cards = "\n".join(
+            f'<li><a href="{escape(post_url(post))}">'
+            f'<span class="card-kind">{escape(post.kind)}</span>'
+            f'<span class="card-title">{isolate_latin(post.title)}</span>'
+            f'<span class="card-lead">{isolate_latin(post.lead)}</span></a></li>'
+            for post in start
         )
-        post_cards = "\n".join(_post_card(post, post_url(post)) for post in posts[:LATEST_POSTS])
-        parts.append(f'<h2>פוסטים אחרונים</h2>\n<ul class="cards">\n{post_cards}\n</ul>')
-    if any(post.places for post in posts):
         parts.append(
-            f'<h2>{MAP_TITLE}</h2>\n<p><a href="map/">כל המקומות מהפוסטים על מפה אחת</a></p>'
+            '<section class="start-band">\n<div class="wrap wrap-wide start-inner">\n'
+            f'<div class="start-head"><p class="eyebrow">{escape(site.lines["start"].name)}</p>\n'
+            "<h2>לפני שנוסעים: כמה דברים שכדאי לדעת</h2>\n"
+            '<a class="more-link" href="start/">לכל המדריכים</a></div>\n'
+            f'<ul class="start-cards">\n{cards}\n</ul>\n</div>\n</section>'
         )
-    tags = group_tags(posts)
-    if tags:
+    lines = [key for key in site.lines if key != "start"]
+    if lines:
+        parts.append(_line_cards(site, lines, posts, photos))
+    if site.featured:
+        parts.append(_featured(site, _find_post(posts, site.featured), photos))
+    if site.more:
+        cards = "\n".join(
+            _article_card(
+                Related(post, cover_photo(post, photos.get((post.trip, post.slug), ()))),
+                site,
+                "",
+                lead=True,
+            )
+            for post in (_find_post(posts, slug) for slug in site.more)
+        )
         parts.append(
-            f"<h2>{TAGS_TITLE}</h2>\n{_tag_list(tags, site.tags, '')}\n"
-            f'<p><a href="tags/">כל הנושאים ומספר הפוסטים בכל אחד</a></p>'
+            '<section class="wrap wrap-wide home-more">\n<h2>עוד מקומות שאהבתי</h2>\n'
+            f'<ul class="more-cards">\n{cards}\n</ul>\n</section>'
+        )
+    places = sum(len(post.places) for post in posts)
+    if places:
+        count = "מקום אחד" if places == 1 else f"{places} מקומות"
+        parts.append(
+            '<section class="map-band">\n<div class="wrap wrap-wide map-inner">\n<div>\n'
+            f'<p class="eyebrow">{MAP_TITLE}</p>\n<h2>{count}, כל אחד עם הסיפור שלו</h2>\n'
+            "<p>בונים יום בעיר? פתחו את המפה, ראו מה קרוב למה, "
+            "ולחצו על נקודה כדי לקרוא עליה.</p>\n"
+            '<a class="button button-yellow" href="map/">לפתוח את המפה</a>\n</div>\n'
+            f"{map_sketch(posts)}\n</div>\n</section>"
+        )
+    if site.about_title and site.intro:
+        text = "\n".join(f"<p>{isolate_latin(p)}</p>" for p in site.intro)
+        parts.append(
+            '<section class="wrap wrap-wide home-about">\n<p class="eyebrow">מי כותב</p>\n'
+            f"<h2>{escape(site.about_title)}</h2>\n{text}\n"
+            '<a class="more-link" href="about/">עוד עליי</a>\n</section>'
         )
     return "\n".join(parts)
+
+
+def _hero(site: Site, posts: Sequence[Post], photos: PhotosByPost) -> str:
+    image = ""
+    if site.hero_photo[0]:
+        post, photo = _photo_for(site, posts, photos, *site.hero_photo)
+        srcset = ", ".join(
+            f"{escape(post_url(post) + size.file)} {size.width}w" for size in photo.sizes
+        )
+        small = photo.sizes[0]
+        image = (
+            f'<img class="hero-image" src="{escape(post_url(post) + small.file)}" '
+            f'srcset="{srcset}" sizes="100vw" width="{small.width}" height="{small.height}" '
+            'fetchpriority="high" decoding="async" alt="">\n'
+        )
+    return (
+        f'<section class="hero">\n{image}<div class="wrap wrap-wide hero-inner">\n'
+        f'<p class="eyebrow">{isolate_latin(site.tagline)}</p>\n'
+        f"<h1>{isolate_latin(site.headline)}</h1>\n"
+        f'<p class="hero-line">{isolate_latin(site.hero_line)}</p>\n'
+        '<div class="hero-buttons">'
+        f'<a class="button button-yellow" href="start/">{escape(site.lines["start"].name)}</a>'
+        '<a class="button button-outline" href="map/">כל המקומות על המפה</a>'
+        "</div>\n</div>\n</section>"
+    )
+
+
+def _line_cards(
+    site: Site, lines: Sequence[str], posts: Sequence[Post], photos: PhotosByPost
+) -> str:
+    cards = []
+    for key in lines:
+        line = site.lines[key]
+        count = len(line_posts(key, posts))
+        label = "כתבה אחת" if count == 1 else f"{count} כתבות"
+        found = (
+            _photo_for(site, posts, photos, *line.photo)
+            if line.photo[0]
+            else _line_cover(key, posts, photos)
+        )
+        image = ""
+        if found:
+            post, cover = found
+            small = cover.sizes[0]
+            image = (
+                f'<img src="{escape(post_url(post) + small.file)}" width="{small.width}" '
+                f'height="{small.height}" loading="lazy" decoding="async" alt="">'
+            )
+        cards.append(
+            f'<li><a class="line-{key}" href="{key}/">{image}<span class="card-body">'
+            f'<span class="card-meta"><span class="badge" aria-hidden="true">'
+            f'{escape(line.badge)}</span><span class="card-count">{label}</span></span>'
+            f'<span class="card-title">{escape(line.name)}</span>'
+            f'<span class="card-lead">{isolate_latin(line.intro)}</span></span></a></li>'
+        )
+    return (
+        '<section class="wrap wrap-wide home-lines">\n<p class="eyebrow">קווים לעיר</p>\n'
+        "<h2>מה מעניין אתכם?</h2>\n"
+        f'<ul class="home-line-cards">\n{chr(10).join(cards)}\n</ul>\n</section>'
+    )
+
+
+def _featured(site: Site, post: Post, photos: PhotosByPost) -> str:
+    cover = cover_photo(post, photos.get((post.trip, post.slug), ()))
+    image = ""
+    if cover:
+        large = cover.largest
+        srcset = ", ".join(f"{escape(post_url(post) + s.file)} {s.width}w" for s in cover.sizes)
+        image = (
+            f'<img src="{escape(post_url(post) + cover.sizes[0].file)}" srcset="{srcset}" '
+            f'sizes="(min-width: 62rem) 40rem, 100vw" width="{large.width}" '
+            f'height="{large.height}" loading="lazy" decoding="async" alt="">'
+        )
+    chips = "".join(f"<li>{isolate_fact(fact.value)}</li>" for fact in post.facts)
+    chip_list = f'<ul class="chips">{chips}</ul>' if chips else ""
+    return (
+        '<section class="wrap wrap-wide home-featured">\n'
+        f'<a class="featured line-{post.line}" href="{escape(post_url(post))}">{image}'
+        '<span class="featured-body">'
+        f'<span class="card-line">{_mark(post.line)}{escape(post.kind)} מומלץ</span>'
+        f"<h2>{isolate_latin(post.title)}</h2>"
+        f'<span class="featured-lead">{isolate_latin(post.lead)}</span>{chip_list}'
+        "</span></a>\n</section>"
+    )
+
+
+def search_content() -> str:
+    """The search page: Pagefind's search box. Pagefind writes its index and its
+    script and stylesheet into ``pagefind/`` after the build; only articles are
+    indexed, as only they carry ``data-pagefind-body``."""
+    return (
+        '<header class="post-header">\n<h1>חיפוש</h1>\n'
+        '<p class="meta">בכל הכתבות באתר</p>\n</header>\n'
+        '<section class="search" aria-label="חיפוש">\n<div id="search"></div>\n'
+        '<script src="../pagefind/pagefind-ui.js" defer></script>\n'
+        '<script src="../static/search.js" defer></script>\n</section>'
+    )
 
 
 def line_posts(key: str, posts: Sequence[Post]) -> list[Post]:
@@ -842,26 +1048,31 @@ def _author_box(site: Site) -> str:
     )
 
 
-def _related_section(related: Sequence[Related], site: Site) -> str:
-    cards = []
-    for item in related:
-        post = item.post
-        href = f"../../{post_url(post)}"
-        image = ""
-        if item.cover:
-            small = item.cover.sizes[0]
-            image = (
-                f'<img src="{escape(href + small.file)}" width="{small.width}" '
-                f'height="{small.height}" loading="lazy" decoding="async" alt="">'
-            )
-        cards.append(
-            f'<li><a href="{escape(href)}">{image}'
-            f'<span class="card-line">{_mark(post.line)}{escape(site.lines[post.line].name)}</span>'
-            f'<span class="card-title">{isolate_latin(post.title)}</span></a></li>'
+def _article_card(item: Related, site: Site, site_root: str, lead: bool = False) -> str:
+    """A card for an article: its cover, its line, its title and, with ``lead``, its
+    lead. ``site_root`` leads from the page to the site root."""
+    post = item.post
+    href = f"{site_root}{post_url(post)}"
+    image = ""
+    if item.cover:
+        small = item.cover.sizes[0]
+        image = (
+            f'<img src="{escape(href + small.file)}" width="{small.width}" '
+            f'height="{small.height}" loading="lazy" decoding="async" alt="">'
         )
+    text = f'<span class="card-lead">{isolate_latin(post.lead)}</span>' if lead else ""
+    return (
+        f'<li><a href="{escape(href)}">{image}'
+        f'<span class="card-line">{_mark(post.line)}{escape(site.lines[post.line].name)}</span>'
+        f'<span class="card-title">{isolate_latin(post.title)}</span>{text}</a></li>'
+    )
+
+
+def _related_section(related: Sequence[Related], site: Site) -> str:
+    cards = "\n".join(_article_card(item, site, "../../") for item in related)
     return (
         '<section class="related" aria-labelledby="related-title" data-pagefind-ignore>\n'
-        f'<h2 id="related-title">לקרוא הלאה</h2>\n<ul>\n{chr(10).join(cards)}\n</ul>\n</section>'
+        f'<h2 id="related-title">לקרוא הלאה</h2>\n<ul>\n{cards}\n</ul>\n</section>'
     )
 
 
