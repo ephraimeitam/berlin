@@ -11,12 +11,15 @@ from dataclasses import dataclass, field
 @dataclass(frozen=True)
 class Line:
     """One topic of the site (decision 16): its Hebrew name, colour, intro and the one
-    letter of its badge (from the approved sketches; for "start", chosen in #43)."""
+    letter of its badge (from the approved sketches; for "start", chosen in #43). ``photo``
+    is an optional (slug, file name) pair for its card on the home page; without it the
+    card uses the cover of the line's first article that has photos."""
 
     name: str
     colour: str
     intro: str
     badge: str
+    photo: tuple[str, str] = ("", "")
 
 
 @dataclass(frozen=True)
@@ -25,7 +28,13 @@ class Site:
     and the sitemap need absolute addresses. ``tags`` maps every tag a post may use
     (Hebrew, as readers see it) to the Latin name in its page's address,
     ``tags/<name>/``. ``lines`` maps each line's Latin name, as a post's ``line`` and
-    ``also`` give it, to the line; ``kinds`` lists what an article may be."""
+    ``also`` give it, to the line; ``kinds`` lists what an article may be.
+
+    The home page (#44, docs/PLAN.md §4): ``headline`` and ``hero_line`` sit over
+    ``hero_photo``, a (slug, file name) pair naming a photo of an article;
+    ``featured`` is the slug of the featured article and ``more`` the slugs of the
+    three under "עוד מקומות שאהבתי". ``intro`` is the text of the short about section,
+    under ``about_title``. A slug or photo that does not exist stops the build."""
 
     name: str
     tagline: str
@@ -36,17 +45,31 @@ class Site:
     lines: Mapping[str, Line] = field(default_factory=dict)
     kinds: tuple[str, ...] = ()
     author_line: str = ""
+    headline: str = ""
+    hero_line: str = ""
+    hero_photo: tuple[str, str] = ("", "")
+    featured: str = ""
+    more: tuple[str, ...] = ()
+    about_title: str = ""
 
 
 SITE = Site(
     name="איך בין איין ברלינר",
     tagline="מדריך אישי לברלין, בעברית",
     author="אפרים",
+    # The home page's copy is from the approved sketches (#44), for the author to edit.
     intro=(
-        "אני אפרים. מאז 2018 אני נוסע לברלין בכל שנה, לחופשה של שבוע עד שלושה.",
-        "בשנים האחרונות כתבתי על הנסיעות פוסטים בקבוצת מטיילים בפייסבוק: "
-        "שכונות, מוזיאונים, אוכל ומקומות שלא מוצאים במדריכים. כאן הם מסודרים לפי נסיעה.",
+        "מאז 2018 אני נוסע לברלין בכל קיץ, לשבוע עד שלושה. אני מחפש את מה שמחבר את העיר: "
+        "היסטוריה, אמנות, אגמים, ושכונות שתיירים לא מגיעים אליהן. "
+        "כאן אני מסדר את מה שלמדתי, כדי שגם אתם תתאהבו.",
     ),
+    headline="ברלין, למי שכבר התאהב בה",
+    hero_line="מקומות, סיפורים ומסלולים שלא מוצאים במדריכים הרגילים. "
+    "מאת אפרים, שחוזר לעיר בכל קיץ מאז 2018.",
+    hero_photo=("krumme-lanke", "01.jpg"),
+    featured="teufelsberg",
+    more=("boros", "fraenkelufer", "schlachtensee"),
+    about_title="נעים מאוד, אפרים",
     url="https://ephraimeitam.github.io/berlin/",
     # A new tag needs a line here, or the build stops (docs/PLAN.md §5).
     tags={
@@ -97,6 +120,7 @@ SITE = Site(
             "בונקר שהפך לגלריה, וילה של צייר, ומקומות קטנים ששווים אש. "
             "לא המוזיאונים הגדולים שכולם מכירים, אלא אלה שכדאי לא לפספס.",
             "א",
+            ("boros", "01.jpg"),
         ),
         "walks": Line(
             "מסלולים ושכונות",

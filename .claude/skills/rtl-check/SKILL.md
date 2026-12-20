@@ -7,7 +7,7 @@ description: Build the site, open its pages in the browser at phone and desktop 
 
 The tests catch physical CSS properties and root-absolute links. They do not catch a German street name that flips the punctuation around it, a photo that overflows on a phone, or an arrow pointing the wrong way. This skill is the visual pass.
 
-Argument (optional): page paths to check, e.g. `/ /jewish/ /jewish/haus-der-liebe/`. Without one, check the home page, all five line pages (`/start/`, `/jewish/`, `/nature/`, `/art/`, `/walks/`), one article page with photos, the map and the tags page (and, once they exist, the about page and the search page), plus any page whose source changed on this branch (`git diff --name-only main...HEAD`).
+Argument (optional): page paths to check, e.g. `/ /jewish/ /jewish/haus-der-liebe/`. Without one, check the home page, all five line pages (`/start/`, `/jewish/`, `/nature/`, `/art/`, `/walks/`), one article page with photos, the map and the tags page and the search page (and, once it exists, the about page), plus any page whose source changed on this branch (`git diff --name-only main...HEAD`).
 
 ## Setup
 
@@ -45,6 +45,8 @@ Argument (optional): page paths to check, e.g. `/ /jewish/ /jewish/haus-der-lieb
 - The filter buttons ("הכול", then one per kind) start at the right, are at least 44px high, and filtering hides and shows cards; "לראות את כולם במפה" is at the left end. With JavaScript off, the buttons are absent and every card shows. A line with one kind has no buttons.
 - Cards: the photo at the right edge, the text beside it; one column on a phone, several on desktop; every article of the line is there.
 - "עוד קווים": the other four lines as pills with their colour badge; each pill is at least 44px high. The current line is marked in the header.
+- Home page: the hero photo fills the band, the headline and the two buttons stay readable over it in light and dark, and the buttons are at least 44px high; the yellow band lists the three start articles; the four line cards, the featured article, the three more articles and the dark map band wrap to one column at 375px without horizontal scroll; the featured article's chips show "2–5 שעות" with the digits in order; the map dots are inside their box and the dark band stays dark in light mode.
+- Search page (`/search/`): the box is full width and right-aligned, a Hebrew query such as "בונקר" returns the article, and its results open the article at its new address.
 - Old addresses (`/2024/`, `/2024/haus-der-liebe/`) show "הכתובת השתנתה" and move to the home page or the article.
 
 **Mixed-direction text**
